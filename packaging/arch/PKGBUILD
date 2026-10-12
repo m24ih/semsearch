@@ -49,6 +49,10 @@ package() {
     install -Dm644 desktop/krunner-semantic-config.desktop \
         "${pkgdir}/usr/share/applications/krunner-semantic-config.desktop"
 
+    # Application launcher for global shortcut
+    install -Dm644 desktop/krunner-semantic-launcher.desktop \
+        "${pkgdir}/usr/share/applications/krunner-semantic-launcher.desktop"
+
     # D-Bus service auto-activation
     install -Dm644 dbus-1/services/org.kde.krunner_semantic.service \
         "${pkgdir}/usr/share/dbus-1/services/org.kde.krunner_semantic.service"

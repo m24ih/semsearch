@@ -27,6 +27,7 @@ dependencies = [
 krunner-semantic-daemon = "krunner_semantic.daemon:main"
 krunner-semantic-indexer = "krunner_semantic.indexer:main"
 krunner-semantic-config = "krunner_semantic.gui:main"
+krunner-semantic-launcher = "krunner_semantic.launcher:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/krunner_semantic"]

@@ -134,6 +134,8 @@ class Config:
     enabled_presets: list[str] = field(default_factory=lambda: list(PRESET_EXCLUDES.keys()))
     custom_excludes: list[dict[str, Any]] = field(default_factory=list)
     max_threads: int = field(default_factory=lambda: max(1, (os.cpu_count() or 4) // 2))
+    trigger_prefix: str = "sem:"
+    require_prefix: bool = False
 
     @property
     def effective_device(self) -> str:
@@ -203,6 +205,12 @@ custom_excludes = [
 
 # Maximum CPU threads used for indexing and inference (defaults to at most 50% of CPU cores)
 max_threads = {config.max_threads}
+
+# Search trigger prefix / keyword in KRunner (e.g. "sem:", "ai:", "?", or empty string)
+trigger_prefix = {json.dumps(config.trigger_prefix)}
+
+# Whether to require the trigger prefix to execute semantic search
+require_prefix = {"true" if config.require_prefix else "false"}
 """
 
 
@@ -271,6 +279,8 @@ def load_config(path: Optional[Path] = None) -> Config:
     enabled_presets = list(data.get("enabled_presets", list(PRESET_EXCLUDES.keys())))
     custom_excludes = list(data.get("custom_excludes", []))
     max_threads = int(data.get("max_threads", max(1, (os.cpu_count() or 4) // 2)))
+    trigger_prefix = str(data.get("trigger_prefix", "sem:"))
+    require_prefix = bool(data.get("require_prefix", False))
 
     return Config(
         device=device,
@@ -283,4 +293,6 @@ def load_config(path: Optional[Path] = None) -> Config:
         enabled_presets=enabled_presets,
         custom_excludes=custom_excludes,
         max_threads=max_threads,
+        trigger_prefix=trigger_prefix,
+        require_prefix=require_prefix,
     )

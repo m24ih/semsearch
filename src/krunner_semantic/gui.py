@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -639,17 +640,69 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(search_group)
 
+        # Trigger Prefix & Keyword Customization
+        trigger_group = QGroupBox("KRunner Trigger Keyword & Prefix")
+        trigger_layout = QFormLayout(trigger_group)
+
+        prefix_box = QHBoxLayout()
+        self.trigger_prefix_edit = QLineEdit()
+        self.trigger_prefix_edit.setPlaceholderText("e.g. sem:, ai:, ?, or leave empty")
+        self.trigger_prefix_edit.textChanged.connect(self._update_guide_text)
+        prefix_box.addWidget(self.trigger_prefix_edit)
+        trigger_layout.addRow("Trigger Keyword / Prefix:", prefix_box)
+
+        self.require_prefix_cb = QCheckBox("Require trigger keyword for semantic search")
+        self.require_prefix_cb.toggled.connect(self._update_guide_text)
+        trigger_layout.addRow("", self.require_prefix_cb)
+
+        prefix_hint = QLabel(
+            "When unchecked, general natural-language queries in KRunner also match files automatically.<br>"
+            "When checked, semantic search activates only when starting with your trigger keyword."
+        )
+        prefix_hint.setStyleSheet("color: #666; font-size: 11px;")
+        prefix_hint.setTextFormat(Qt.TextFormat.RichText)
+        trigger_layout.addRow("", prefix_hint)
+        layout.addWidget(trigger_group)
+
+        # Global Shortcut & Fast Launch
+        shortcut_group = QGroupBox("Global Shortcut & Fast Launch")
+        shortcut_layout = QVBoxLayout(shortcut_group)
+
+        shortcut_info = QLabel(
+            "You can bind a dedicated global shortcut (e.g. <b>Meta + Shift + S</b> or <b>Ctrl + Alt + Space</b>) "
+            "to open KRunner pre-filled with your semantic search keyword immediately."
+        )
+        shortcut_info.setTextFormat(Qt.TextFormat.RichText)
+        shortcut_layout.addWidget(shortcut_info)
+
+        btn_row = QHBoxLayout()
+        self.open_kcm_keys_btn = QPushButton("Configure Global Shortcut in KDE Settings...")
+        self.open_kcm_keys_btn.setIcon(QIcon.fromTheme("preferences-desktop-keyboard"))
+        self.open_kcm_keys_btn.clicked.connect(self._on_configure_shortcut)
+
+        self.test_launcher_btn = QPushButton("Test Shortcut / Open KRunner Now")
+        self.test_launcher_btn.setIcon(QIcon.fromTheme("system-search"))
+        self.test_launcher_btn.clicked.connect(self._on_test_launcher)
+
+        btn_row.addWidget(self.open_kcm_keys_btn)
+        btn_row.addWidget(self.test_launcher_btn)
+        btn_row.addStretch()
+        shortcut_layout.addLayout(btn_row)
+
+        target_hint = QLabel(
+            "Target in KDE System Settings → Shortcuts → Applications: <b>Semantic Search (KRunner)</b>"
+        )
+        target_hint.setStyleSheet("color: #666; font-size: 11px;")
+        target_hint.setTextFormat(Qt.TextFormat.RichText)
+        shortcut_layout.addWidget(target_hint)
+        layout.addWidget(shortcut_group)
+
         # KRunner Usage Guide
         guide_group = QGroupBox("How to Search in KDE Plasma KRunner")
         guide_layout = QVBoxLayout(guide_group)
-        guide_text = QLabel(
-            "• Open KRunner with <b>Alt + Space</b> or <b>Alt + F2</b>.<br>"
-            "• Type <b>sem: &lt;query&gt;</b> (e.g. <code>sem: machine learning notes</code> or <code>sem: invoice 2026</code>).<br>"
-            "• Direct queries also match semantically when natural language patterns are used.<br>"
-            "• Press <b>Enter</b> to instantly open the matched document or file."
-        )
-        guide_text.setTextFormat(Qt.TextFormat.RichText)
-        guide_layout.addWidget(guide_text)
+        self.guide_text = QLabel()
+        self.guide_text.setTextFormat(Qt.TextFormat.RichText)
+        guide_layout.addWidget(self.guide_text)
         layout.addWidget(guide_group)
 
         layout.addStretch()
@@ -696,8 +749,55 @@ class SettingsDialog(QDialog):
         self.threshold_slider.setValue(slider_val)
         self.threshold_val_label.setText(f"{self.config.similarity_threshold:.2f}")
 
+        # Trigger keyword & prefix
+        self.trigger_prefix_edit.setText(self.config.trigger_prefix)
+        self.require_prefix_cb.setChecked(self.config.require_prefix)
+        self._update_guide_text()
+
         # Check model status with freshly populated model path
         self._check_model_status()
+
+    def _update_guide_text(self):
+        prefix = self.trigger_prefix_edit.text().strip()
+        example_prefix = f"<b>{prefix} &lt;query&gt;</b>" if prefix else "<b>&lt;query&gt;</b>"
+        ex1 = f"{prefix} machine learning notes" if prefix else "machine learning notes"
+        ex2 = f"{prefix} invoice 2026" if prefix else "invoice 2026"
+        req_text = "Only queries starting with this keyword are searched." if self.require_prefix_cb.isChecked() else "Direct natural language queries also match automatically."
+        self.guide_text.setText(
+            f"• Open KRunner with <b>Alt + Space</b> or your custom global shortcut.<br>"
+            f"• Type {example_prefix} (e.g. <code>{ex1}</code> or <code>{ex2}</code>).<br>"
+            f"• {req_text}<br>"
+            f"• Press <b>Enter</b> to instantly open the matched document or file."
+        )
+
+    def _on_configure_shortcut(self):
+        """Open KDE Plasma Keyboard Shortcuts configuration."""
+        kcmshell_bin = shutil.which("kcmshell6") or shutil.which("kcmshell5")
+        if kcmshell_bin:
+            try:
+                subprocess.Popen([kcmshell_bin, "kcm_keys"])
+                return
+            except Exception as exc:
+                logger.debug("Failed to launch kcmshell: %s", exc)
+        systemsettings_bin = shutil.which("systemsettings")
+        if systemsettings_bin:
+            try:
+                subprocess.Popen([systemsettings_bin, "kcm_keys"])
+                return
+            except Exception as exc:
+                logger.debug("Failed to launch systemsettings: %s", exc)
+        QMessageBox.information(
+            self,
+            "KDE Shortcuts",
+            "Open KDE System Settings → Shortcuts → Applications → 'Semantic Search (KRunner)' to assign a key.",
+        )
+
+    def _on_test_launcher(self):
+        """Test the launcher by dispatching KRunner search with current prefix."""
+        from krunner_semantic.launcher import open_krunner
+        prefix = self.trigger_prefix_edit.text().strip()
+        query = f"{prefix} " if prefix else ""
+        open_krunner(query=query)
 
     def _check_model_status(self):
         raw_text = self.model_path_edit.text().strip()
@@ -1084,8 +1184,20 @@ class SettingsDialog(QDialog):
             })
         self.config.custom_excludes = custom_items
 
+        # Save trigger keyword and prefix requirement
+        self.config.trigger_prefix = self.trigger_prefix_edit.text().strip()
+        self.config.require_prefix = self.require_prefix_cb.isChecked()
+
         save_config(self.config, self.config_path)
         self._check_model_status()
+
+        # Notify daemon to immediately reload config without restart
+        iface = self._get_dbus_interface()
+        if iface:
+            try:
+                iface.call("ReloadConfig")
+            except Exception as exc:
+                logger.debug("Failed to invoke ReloadConfig via D-Bus: %s", exc)
 
         if not quiet:
             QMessageBox.information(self, "Saved", "Settings saved successfully!")

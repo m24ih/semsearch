@@ -235,3 +235,92 @@ def test_service_files_and_dbus_activation_specs():
     assert "install=krunner-semantic-search.install" in pkgbuild.read_text(encoding="utf-8")
 
 
+def test_custom_trigger_prefix_and_matching():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        db_file = tmp_path / "index.db"
+        storage = StorageManager(db_file)
+
+        doc = tmp_path / "notes.txt"
+        doc.write_text("Quantum computing algorithms")
+        fid = storage.upsert_file(doc, mtime=100.0, file_size=30)
+        vec = [0.0] * VECTOR_DIMENSION
+        vec[3] = 1.0
+        storage.insert_chunks(fid, [(0, "Quantum computing algorithms", vec)])
+
+        class MockEmbedder:
+            def embed_query(self, query: str):
+                v = [0.0] * VECTOR_DIMENSION
+                if "quantum" in query.lower():
+                    v[3] = 1.0
+                return v
+
+        # 1. Custom prefix "ai:"
+        cfg = Config(
+            db_path=db_file,
+            trigger_prefix="ai:",
+            require_prefix=True,
+        )
+        runner = SemanticRunner(cfg, storage, MockEmbedder())
+
+        # Config method return
+        dbus_cfg = runner.config_dict()
+        assert dbus_cfg["TriggerWords"].value == ["ai"]
+        assert "ai:" in dbus_cfg["MatchRegex"].value
+
+        # Matches with "ai: quantum"
+        matches = runner.match("ai: quantum")
+        assert len(matches) == 1
+        assert matches[0][1] == "notes.txt"
+
+        # Does not match with old prefix "sem: quantum" when require_prefix=True
+        assert len(runner.match("sem: quantum")) == 0
+
+        # Does not match query without prefix when require_prefix=True
+        assert len(runner.match("quantum")) == 0
+
+        # Matches without prefix when require_prefix=False
+        cfg.require_prefix = False
+        assert len(runner.match("quantum")) == 1
+
+        # Test reload_config
+        cfg_file = tmp_path / "config.toml"
+        cfg.trigger_prefix = "find:"
+        save_config(cfg, cfg_file)
+        import krunner_semantic.daemon
+        orig_load = krunner_semantic.daemon.load_config
+        try:
+            krunner_semantic.daemon.load_config = lambda *args: cfg
+            assert runner.reload_config() is True
+            assert runner.config.trigger_prefix == "find:"
+        finally:
+            krunner_semantic.daemon.load_config = orig_load
+
+
+def test_launcher_dispatch(monkeypatch):
+    from krunner_semantic.launcher import open_krunner
+
+    called_cmds = []
+
+    def mock_run(cmd, *args, **kwargs):
+        called_cmds.append(cmd)
+        class DummyProcess:
+            returncode = 0
+        return DummyProcess()
+
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", mock_run)
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+
+    # Standard query
+    res = open_krunner(query="sem: search term")
+    assert res is True
+    assert any("org.kde.krunner" in c and "query" in c and "sem: search term" in c for c in called_cmds)
+
+    # Exclusive query (single runner mode)
+    called_cmds.clear()
+    res_exc = open_krunner(exclusive=True)
+    assert res_exc is True
+    assert any("displaySingleRunner" in c and "krunner_semantic" in c for c in called_cmds)
+
+

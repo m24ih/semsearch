@@ -51,13 +51,13 @@ fi
 
 # 3. Create CLI Symlinks in ~/.local/bin
 echo -e "\n${YELLOW}[3/6] Linking executables to ${BIN_DIR}...${NC}"
-for script in krunner-semantic-daemon krunner-semantic-indexer krunner-semantic-config; do
+for script in krunner-semantic-daemon krunner-semantic-indexer krunner-semantic-config krunner-semantic-launcher; do
     ln -sf "${VENV_DIR}/bin/${script}" "${BIN_DIR}/${script}"
     echo -e "  Linked ${GREEN}${BIN_DIR}/${script}${NC}"
 done
 
 # 4. Install Desktop Files & KRunner D-Bus Runner
-echo -e "\n${YELLOW}[4/6] Registering KRunner D-Bus Runner, Activation & Settings Launcher...${NC}"
+echo -e "\n${YELLOW}[4/6] Registering KRunner D-Bus Runner, Activation & Launchers...${NC}"
 # KRunner runner registration
 cp "${REPO_DIR}/desktop/plasma-runner-semantic.desktop" "${DBUS_PLUGINS_DIR}/plasma-runner-semantic.desktop"
 echo -e "  Installed ${GREEN}${DBUS_PLUGINS_DIR}/plasma-runner-semantic.desktop${NC}"
@@ -67,11 +67,18 @@ sed "s|Exec=/usr/bin/krunner-semantic-daemon|Exec=${BIN_DIR}/krunner-semantic-da
     "${REPO_DIR}/dbus-1/services/org.kde.krunner_semantic.service" > "${DBUS_SERVICES_DIR}/org.kde.krunner_semantic.service"
 echo -e "  Installed ${GREEN}${DBUS_SERVICES_DIR}/org.kde.krunner_semantic.service${NC}"
 
-# Application launcher
+# Application launcher for settings dialog
 sed "s|Exec=krunner-semantic-config|Exec=${BIN_DIR}/krunner-semantic-config|g" \
     "${REPO_DIR}/desktop/krunner-semantic-config.desktop" > "${APPLICATIONS_DIR}/krunner-semantic-config.desktop"
 chmod +x "${APPLICATIONS_DIR}/krunner-semantic-config.desktop"
 echo -e "  Installed ${GREEN}${APPLICATIONS_DIR}/krunner-semantic-config.desktop${NC}"
+
+# Application launcher for global shortcut (KRunner with pre-filled semantic prefix)
+sed "s|Exec=krunner-semantic-launcher|Exec=${BIN_DIR}/krunner-semantic-launcher|g" \
+    "${REPO_DIR}/desktop/krunner-semantic-launcher.desktop" > "${APPLICATIONS_DIR}/krunner-semantic-launcher.desktop"
+chmod +x "${APPLICATIONS_DIR}/krunner-semantic-launcher.desktop"
+echo -e "  Installed ${GREEN}${APPLICATIONS_DIR}/krunner-semantic-launcher.desktop${NC}"
+kbuildsycoca6 --noincremental 2>/dev/null || update-desktop-database "${APPLICATIONS_DIR}" 2>/dev/null || true
 
 # 5. Setup Systemd User Service
 echo -e "\n${YELLOW}[5/6] Configuring systemd background daemon...${NC}"

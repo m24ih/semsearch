@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Semantic Search (KRunner)
+Name[tr]=Semantik Arama (KRunner)
+GenericName=Semantic Search
+GenericName[tr]=Semantik Arama
+Comment=Open KRunner pre-filled with semantic search prefix
+Comment[tr]=KRunner'ı semantik arama ön ekiyle hazır açar
+Exec=krunner-semantic-launcher
+Icon=system-search
+Type=Application
+Terminal=false
+Categories=Utility;Core;KDE;
+StartupNotify=false
+X-KDE-GlobalAccel-CommandShortcut=true

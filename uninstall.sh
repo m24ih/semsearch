@@ -32,6 +32,7 @@ pkill -f "krunner-semantic-daemon" 2>/dev/null || true
 echo -e "${YELLOW}[2/5] Removing system integrations, launchers, and binaries...${NC}"
 rm -f "${HOME}/.local/share/krunner/dbusplugins/plasma-runner-semantic.desktop"
 rm -f "${HOME}/.local/share/applications/krunner-semantic-config.desktop"
+rm -f "${HOME}/.local/share/applications/krunner-semantic-launcher.desktop"
 rm -f "${HOME}/.local/share/dbus-1/services/org.kde.krunner_semantic.service"
 rm -f "${HOME}/.config/systemd/user/krunner-semantic.service"
 rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/krunner-semantic.service"
@@ -40,6 +41,7 @@ rm -f "${HOME}/.config/systemd/user/default.target.wants/krunner-semantic.servic
 rm -f "${HOME}/.local/bin/krunner-semantic-daemon"
 rm -f "${HOME}/.local/bin/krunner-semantic-indexer"
 rm -f "${HOME}/.local/bin/krunner-semantic-config"
+rm -f "${HOME}/.local/bin/krunner-semantic-launcher"
 
 # Clean up empty parent directories if applicable
 rmdir "${HOME}/.local/share/krunner/dbusplugins" 2>/dev/null || true

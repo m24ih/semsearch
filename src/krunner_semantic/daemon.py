@@ -13,6 +13,7 @@ import logging
 import mimetypes
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -365,14 +366,21 @@ class SemanticRunner(ServiceInterface):
         """D-Bus method: Return secondary actions."""
         return self.actions()
 
-    @method()
-    def Config(self) -> "a{sv}":
-        """Return runtime configuration for KRunner (DBus2 API support)."""
+    def config_dict(self) -> dict[str, Variant]:
+        """Return runtime configuration dictionary for KRunner."""
+        prefix = self.config.trigger_prefix.strip()
+        trigger_word = prefix.rstrip(":") if prefix else "sem"
+        match_regex = rf"^({re.escape(prefix)}\s*.*|.+)$" if prefix else r"^.+$"
         return {
             "MinLetterCount": Variant("i", 2),
-            "TriggerWords": Variant("as", ["sem:"]),
-            "MatchRegex": Variant("s", r"^(sem:\s*.*|.+)$"),
+            "TriggerWords": Variant("as", [trigger_word]),
+            "MatchRegex": Variant("s", match_regex),
         }
+
+    @method()
+    def Config(self) -> "a{sv}":
+        """D-Bus method: Return runtime configuration for KRunner (DBus2 API support)."""
+        return self.config_dict()
 
     def set_activation_token(self, token: str) -> None:
         """Store the XDG Activation Token for focus stealing prevention."""
@@ -399,11 +407,19 @@ class SemanticRunner(ServiceInterface):
             return []
 
         has_prefix = False
-        if raw_query.lower().startswith("sem:"):
-            clean_query = raw_query[4:].strip()
-            has_prefix = True
-        else:
-            clean_query = raw_query
+        prefix = self.config.trigger_prefix.strip()
+        clean_query = raw_query
+
+        if prefix:
+            if raw_query.lower().startswith(prefix.lower()):
+                clean_query = raw_query[len(prefix):].strip()
+                has_prefix = True
+            elif prefix.endswith(":") and raw_query.lower().startswith(prefix[:-1].lower() + " "):
+                clean_query = raw_query[len(prefix[:-1]):].strip()
+                has_prefix = True
+
+        if self.config.require_prefix and not has_prefix:
+            return []
 
         if len(clean_query) < 2:
             return []
@@ -610,6 +626,25 @@ class SemanticRunner(ServiceInterface):
             "chunks": self.storage.count_chunks(),
             "is_indexing": is_indexing,
         })
+
+    def reload_config(self) -> bool:
+        """Reload configuration settings from disk."""
+        try:
+            self.config = load_config()
+            logger.info(
+                "Configuration reloaded in daemon. Trigger prefix: '%s', require_prefix: %s",
+                self.config.trigger_prefix,
+                self.config.require_prefix,
+            )
+            return True
+        except Exception as exc:
+            logger.error("Failed to reload configuration: %s", exc)
+            return False
+
+    @method()
+    def ReloadConfig(self) -> "b":
+        """D-Bus method: Reload configuration settings from disk."""
+        return self.reload_config()
 
 
 async def run_daemon(config: Config) -> None:

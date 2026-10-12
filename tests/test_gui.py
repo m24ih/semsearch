@@ -238,3 +238,49 @@ def test_gui_service_action_and_subprocess(qapp, monkeypatch):
     assert any("systemctl" in c and "restart" in c for c in calls)
 
 
+def test_gui_trigger_prefix_and_shortcuts(qapp, monkeypatch):
+    """Test loading, updating, saving trigger prefix and invoking shortcut actions."""
+    cfg = Config(trigger_prefix="ai:", require_prefix=True)
+    dialog = SettingsDialog(config=cfg)
+
+    # 1. UI components initialized with config values
+    assert dialog.trigger_prefix_edit.text() == "ai:"
+    assert dialog.require_prefix_cb.isChecked() is True
+    assert "ai:" in dialog.guide_text.text()
+
+    # 2. Mutate values
+    dialog.trigger_prefix_edit.setText("find:")
+    dialog.require_prefix_cb.setChecked(False)
+    assert "find:" in dialog.guide_text.text()
+
+    # 3. Save
+    dialog._on_save(quiet=True)
+    assert dialog.config.trigger_prefix == "find:"
+    assert dialog.config.require_prefix is False
+
+    # 4. Configure shortcut button invokes kcmshell
+    popen_calls = []
+
+    def mock_popen(cmd, *args, **kwargs):
+        popen_calls.append(cmd)
+
+    import subprocess
+    monkeypatch.setattr(subprocess, "Popen", mock_popen)
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+
+    dialog._on_configure_shortcut()
+    assert any("kcmshell" in c[0] and "kcm_keys" in c for c in popen_calls)
+
+    # 5. Test launcher button
+    launcher_queries = []
+    import krunner_semantic.launcher
+    monkeypatch.setattr(
+        krunner_semantic.launcher,
+        "open_krunner",
+        lambda query=None, exclusive=False, config_path=None: launcher_queries.append(query),
+    )
+    dialog._on_test_launcher()
+    assert len(launcher_queries) == 1
+    assert "find:" in launcher_queries[0]
+
+
