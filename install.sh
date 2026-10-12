@@ -80,6 +80,11 @@ chmod +x "${APPLICATIONS_DIR}/krunner-semantic-launcher.desktop"
 echo -e "  Installed ${GREEN}${APPLICATIONS_DIR}/krunner-semantic-launcher.desktop${NC}"
 kbuildsycoca6 --noincremental 2>/dev/null || update-desktop-database "${APPLICATIONS_DIR}" 2>/dev/null || true
 
+# Ensure systemd user session includes BIN_DIR in PATH for desktop launchers
+mkdir -p "${HOME}/.config/environment.d"
+echo "PATH=\"${BIN_DIR}:\${PATH}\"" > "${HOME}/.config/environment.d/10-krunner-semantic-path.conf"
+systemctl --user import-environment PATH 2>/dev/null || true
+
 # 5. Setup Systemd User Service
 echo -e "\n${YELLOW}[5/6] Configuring systemd background daemon...${NC}"
 systemctl --user stop krunner-semantic.service 2>/dev/null || true
