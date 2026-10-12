@@ -192,3 +192,23 @@ def test_tabbed_ui_structure(qapp):
         dialog.tab_widget.setCurrentIndex(i)
         assert dialog.tab_widget.currentIndex() == i
 
+
+def test_gui_service_action_and_subprocess(qapp, monkeypatch):
+    """Ensure service restart and ensure_daemon_running invoke subprocess without NameError."""
+    calls = []
+
+    def mock_run(cmd, *args, **kwargs):
+        calls.append(cmd)
+        class DummyCompletedProcess:
+            returncode = 0
+        return DummyCompletedProcess()
+
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", mock_run)
+
+    dialog = SettingsDialog(config=Config())
+    # Should run systemctl restart without NameError
+    dialog._toggle_service_action()
+    assert any("systemctl" in c and "restart" in c for c in calls)
+
+
