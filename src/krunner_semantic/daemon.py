@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import mimetypes
 import os
@@ -15,7 +16,9 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
-from typing import Any, Optional
+import threading
+import time
+from typing import Any, Callable, Optional
 
 from dbus_next import Variant
 from dbus_next.aio import MessageBus
@@ -98,6 +101,163 @@ def get_file_icon(file_path: str | Path) -> str:
     return "text-x-generic"
 
 
+class IndexingManager:
+    """Manages background indexing tasks inside the daemon process.
+
+    Decoupled from GUI: tasks continue running seamlessly even if the settings GUI is closed.
+    Includes CPU/GPU throttling (capped at 50% CPU cores) and low process priority (nice=10).
+    """
+
+    def __init__(
+        self,
+        config: Config,
+        storage: StorageManager,
+        embedder_getter: Callable[[], Any],
+    ) -> None:
+        self.config = config
+        self.storage = storage
+        self.embedder_getter = embedder_getter
+        self.tasks: dict[str, dict[str, Any]] = {}
+        self._lock = threading.Lock()
+        self._cancel_flags: dict[str, bool] = {}
+        self._task_counter = 0
+
+    def start_indexing(self, target_dir: Optional[str] = None, force: bool = False) -> str:
+        """Launch an indexing task in a background daemon thread."""
+        with self._lock:
+            # Prevent duplicate identical task
+            for tid, tinfo in self.tasks.items():
+                if (
+                    tinfo.get("status") == "running"
+                    and tinfo.get("target_path") == (target_dir or "")
+                    and tinfo.get("force") == force
+                ):
+                    return tid
+
+            self._task_counter += 1
+            task_id = f"task_{self._task_counter}_{int(time.time())}"
+            target_path_obj = Path(target_dir).expanduser().resolve() if target_dir else None
+            display_title = f"Folder: {target_path_obj.name}" if target_path_obj else f"All Folders{' (Force)' if force else ''}"
+
+            self.tasks[task_id] = {
+                "task_id": task_id,
+                "title": display_title,
+                "target_path": str(target_path_obj) if target_path_obj else "",
+                "force": force,
+                "percent": 0,
+                "detail": f"Initializing indexing for {display_title}...",
+                "status": "running",
+                "indexed": 0,
+                "scanned": 0,
+                "deleted": 0,
+                "start_time": time.time(),
+                "end_time": None,
+                "error": None,
+            }
+            self._cancel_flags[task_id] = False
+
+        thread = threading.Thread(
+            target=self._run_indexing_worker,
+            args=(task_id, target_path_obj, force),
+            daemon=True,
+            name=f"DaemonIndexer-{task_id}",
+        )
+        thread.start()
+        return task_id
+
+    def _run_indexing_worker(self, task_id: str, target_dir: Optional[Path], force: bool) -> None:
+        """Worker thread entrypoint with nice priority and resource throttling."""
+        if hasattr(os, "nice"):
+            try:
+                os.nice(10)  # Lower scheduling priority so foreground apps/KWin remain perfectly smooth
+            except Exception:
+                pass
+
+        try:
+            embedder = self.embedder_getter()
+            from krunner_semantic.indexer import SemanticIndexer
+
+            indexer = SemanticIndexer(self.config, self.storage, embedder)
+
+            def _cancel_check() -> bool:
+                return self._cancel_flags.get(task_id, False)
+
+            def _callback(curr: int, total: int, fname: str):
+                if _cancel_check():
+                    return
+                pct = min(100, int((curr / total) * 100)) if total > 0 else 0
+                detail = f"{pct}% — Indexing: {fname} ({curr}/{total})"
+                with self._lock:
+                    if task_id in self.tasks:
+                        self.tasks[task_id]["percent"] = pct
+                        self.tasks[task_id]["detail"] = detail
+
+            if target_dir:
+                stats = indexer.index_directory(
+                    target_dir,
+                    force=force,
+                    progress_callback=_callback,
+                    cancel_check=_cancel_check,
+                )
+            else:
+                stats = indexer.scan_all(
+                    force=force,
+                    progress_callback=_callback,
+                    cancel_check=_cancel_check,
+                )
+
+            with self._lock:
+                if task_id in self.tasks:
+                    if _cancel_check():
+                        self.tasks[task_id]["status"] = "cancelled"
+                        self.tasks[task_id]["detail"] = "Cancelled by user"
+                    else:
+                        self.tasks[task_id]["status"] = "completed"
+                        self.tasks[task_id]["percent"] = 100
+                        self.tasks[task_id]["indexed"] = stats.get("indexed", 0)
+                        self.tasks[task_id]["scanned"] = stats.get("scanned", 0)
+                        self.tasks[task_id]["deleted"] = stats.get("deleted", 0)
+                        self.tasks[task_id]["end_time"] = time.time()
+                        self.tasks[task_id]["detail"] = (
+                            f"Completed: {stats.get('indexed', 0)} indexed, "
+                            f"{stats.get('scanned', 0)} scanned, {stats.get('deleted', 0)} cleaned"
+                        )
+        except Exception as exc:
+            logger.error("Error during background indexing for %s: %s", task_id, exc, exc_info=True)
+            with self._lock:
+                if task_id in self.tasks:
+                    self.tasks[task_id]["status"] = "failed"
+                    self.tasks[task_id]["error"] = str(exc)
+                    self.tasks[task_id]["detail"] = f"Failed: {exc}"
+                    self.tasks[task_id]["end_time"] = time.time()
+
+    def get_tasks_json(self) -> str:
+        """Return JSON serialization of all tasks."""
+        with self._lock:
+            return json.dumps(list(self.tasks.values()))
+
+    def cancel_task(self, task_id: str) -> bool:
+        """Cancel a running task."""
+        with self._lock:
+            if task_id in self.tasks and self.tasks[task_id]["status"] == "running":
+                self._cancel_flags[task_id] = True
+                self.tasks[task_id]["status"] = "cancelling"
+                self.tasks[task_id]["detail"] = "Cancelling..."
+                return True
+        return False
+
+    def clear_finished(self) -> None:
+        """Remove finished/cancelled tasks."""
+        with self._lock:
+            to_del = [
+                tid for tid, t in self.tasks.items()
+                if t.get("status") in ("completed", "failed", "cancelled")
+            ]
+            for tid in to_del:
+                del self.tasks[tid]
+                self._cancel_flags.pop(tid, None)
+
+
 class SemanticRunner(ServiceInterface):
     """Implementation of the KDE KRunner D-Bus interface (`org.kde.krunner1`).
 
@@ -123,6 +283,7 @@ class SemanticRunner(ServiceInterface):
         self.storage = storage
         self.embedder = embedder
         self._activation_token: Optional[str] = None
+        self.indexing_mgr = IndexingManager(self.config, self.storage, self._ensure_embedder)
 
     def _ensure_embedder(self) -> Optional[Any]:
         """Lazy-load the embedder if not already loaded."""
@@ -402,6 +563,38 @@ class SemanticRunner(ServiceInterface):
                 except Exception as exc:
                     logger.debug("Clipboard command %s failed: %s", cmd[0], exc)
 
+    @method()
+    def StartIndexing(self, directory: "s", force: "b") -> "s":
+        """D-Bus method: Start indexing in the background service."""
+        target = directory.strip() if directory.strip() else None
+        return self.indexing_mgr.start_indexing(target, force)
+
+    @method()
+    def GetIndexingTasks(self) -> "s":
+        """D-Bus method: Return JSON string of all indexing tasks."""
+        return self.indexing_mgr.get_tasks_json()
+
+    @method()
+    def CancelIndexing(self, task_id: "s") -> "b":
+        """D-Bus method: Cancel a running indexing task."""
+        return self.indexing_mgr.cancel_task(task_id)
+
+    @method()
+    def ClearFinishedTasks(self) -> "b":
+        """D-Bus method: Clear finished indexing tasks."""
+        self.indexing_mgr.clear_finished()
+        return True
+
+    @method()
+    def GetIndexingStats(self) -> "s":
+        """D-Bus method: Get database stats and running status."""
+        is_indexing = any(t.get("status") == "running" for t in self.indexing_mgr.tasks.values())
+        return json.dumps({
+            "files": self.storage.count_files(),
+            "chunks": self.storage.count_chunks(),
+            "is_indexing": is_indexing,
+        })
+
 
 async def run_daemon(config: Config) -> None:
     """Run the KRunner Semantic Search D-Bus service loop.
@@ -437,6 +630,14 @@ async def run_daemon(config: Config) -> None:
         DBUS_SERVICE_NAME,
         DBUS_OBJECT_PATH,
     )
+
+    # Initial gentle background scan after startup
+    async def _initial_background_scan():
+        await asyncio.sleep(5.0)
+        logger.info("Triggering initial gentle background check of watched directories...")
+        runner.indexing_mgr.start_indexing(target_dir=None, force=False)
+
+    asyncio.create_task(_initial_background_scan())
 
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()

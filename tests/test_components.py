@@ -147,3 +147,42 @@ def test_semantic_runner():
 
         # Test short query
         assert len(runner.match("q")) == 0
+
+
+def test_daemon_indexing_manager_and_dbus_decoupling():
+    import json
+    import time
+    from krunner_semantic.daemon import IndexingManager, SemanticRunner
+    from krunner_semantic.embedder import MockEmbedder
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        db_file = tmp_path / "index.db"
+        storage = StorageManager(db_file)
+        doc1 = tmp_path / "hello.txt"
+        doc1.write_text("Hello world test file for daemon indexing")
+
+        cfg = Config(db_path=db_file, watch_directories=[tmp_path])
+        mgr = IndexingManager(cfg, storage, lambda: MockEmbedder(768))
+
+        # 1. Start indexing
+        task_id = mgr.start_indexing(str(tmp_path), force=True)
+        assert task_id.startswith("task_")
+
+        # 2. Wait for completion
+        for _ in range(50):
+            tasks = json.loads(mgr.get_tasks_json())
+            t = next((x for x in tasks if x["task_id"] == task_id), None)
+            if t and t["status"] == "completed":
+                break
+            time.sleep(0.05)
+
+        assert t is not None
+        assert t["status"] == "completed"
+        assert t["percent"] == 100
+        assert storage.count_files() >= 1
+
+        # 3. Test clear finished
+        mgr.clear_finished()
+        assert len(json.loads(mgr.get_tasks_json())) == 0
+

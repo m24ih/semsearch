@@ -9,12 +9,13 @@ the official EmbeddingGemma 2 GGUF model.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import time
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QApplication,
@@ -300,6 +301,13 @@ class SettingsDialog(QDialog):
 
         self._build_ui()
         self._load_values()
+
+        # Connect to background daemon tasks so indexing persists when GUI closes
+        self.poll_timer = QTimer(self)
+        self.poll_timer.setInterval(800)
+        self.poll_timer.timeout.connect(self._poll_daemon_tasks)
+        self.poll_timer.start()
+        QTimer.singleShot(100, self._poll_daemon_tasks)
 
     def _build_ui(self):
         main_layout = QVBoxLayout(self)
@@ -810,11 +818,80 @@ class SettingsDialog(QDialog):
         except Exception:
             self.stats_label.setText("Status: Database not initialized yet.")
 
+    def _get_dbus_interface(self):
+        """Return connected QDBusInterface to daemon if available."""
+        try:
+            from PyQt6.QtDBus import QDBusConnection, QDBusInterface
+            bus = QDBusConnection.sessionBus()
+            if not bus.isConnected():
+                return None
+            iface = QDBusInterface(
+                "org.kde.krunner_semantic",
+                "/org/kde/krunner_semantic",
+                "org.kde.krunner1",
+                bus,
+            )
+            return iface if iface.isValid() else None
+        except Exception:
+            return None
+
+    def _poll_daemon_tasks(self):
+        """Poll active background indexing tasks from the systemd daemon service."""
+        iface = self._get_dbus_interface()
+        if not iface:
+            return
+
+        reply = iface.call("GetIndexingTasks")
+        if not reply or not reply.arguments():
+            return
+
+        import json
+        try:
+            tasks = json.loads(reply.arguments()[0])
+        except Exception:
+            return
+
+        for tinfo in tasks:
+            tid = tinfo.get("task_id")
+            if not tid:
+                continue
+            title = tinfo.get("title", "Indexing Task")
+            tooltip = tinfo.get("target_path", "")
+            percent = int(tinfo.get("percent", 0))
+            detail = str(tinfo.get("detail", ""))
+            status = str(tinfo.get("status", "running"))
+
+            if tid not in self.task_widgets:
+                w = TaskProgressWidget(tid, title=title, tooltip_path=tooltip)
+                w.dismiss_requested.connect(self._on_dismiss_task)
+                self.tasks_layout.insertWidget(self.tasks_layout.count() - 1, w)
+                self.tasks_scroll.setVisible(True)
+                self.task_widgets[tid] = w
+
+            widget = self.task_widgets[tid]
+            widget.update_progress(percent, detail)
+            if status in ("completed", "failed", "cancelled"):
+                widget.set_finished(status == "completed", detail)
+
+        self._update_clear_button_visibility()
+        self._refresh_stats()
+
     def _start_indexing(self, target_dir: Optional[Path] = None, force: bool = False):
-        """Start background indexing worker with its own dedicated stacked progress widget."""
+        """Start background indexing via daemon service (decoupled from GUI) or fallback worker."""
         self._on_save(quiet=True)
 
-        # Check if identical task is already running
+        iface = self._get_dbus_interface()
+        target_str = str(target_dir.resolve()) if target_dir else ""
+
+        if iface:
+            # Delegate to systemd daemon service: continues running even if GUI is closed!
+            reply = iface.call("StartIndexing", target_str, force)
+            if reply and reply.arguments():
+                logger.info("Daemon started background indexing task '%s'", reply.arguments()[0])
+                self._poll_daemon_tasks()
+                return
+
+        # Fallback to local QThread ReindexWorker if daemon is not currently active
         for w in self.workers.values():
             if w.isRunning() and w.target_dir == target_dir and w.force == force:
                 name = target_dir.name if target_dir else "All Folders"
@@ -838,7 +915,6 @@ class SettingsDialog(QDialog):
         task_widget = TaskProgressWidget(task_id, title=title, tooltip_path=tooltip)
         task_widget.dismiss_requested.connect(self._on_dismiss_task)
 
-        # Insert before bottom stretch in tasks_layout
         self.tasks_layout.insertWidget(self.tasks_layout.count() - 1, task_widget)
         self.tasks_scroll.setVisible(True)
 
@@ -863,6 +939,10 @@ class SettingsDialog(QDialog):
         self._update_clear_button_visibility()
 
     def _on_dismiss_task(self, task_id: str):
+        iface = self._get_dbus_interface()
+        if iface:
+            iface.call("CancelIndexing", task_id)
+
         if task_id in self.workers:
             w = self.workers.pop(task_id)
             if w.isRunning():
@@ -878,6 +958,10 @@ class SettingsDialog(QDialog):
         self._update_clear_button_visibility()
 
     def _on_clear_finished_tasks(self):
+        iface = self._get_dbus_interface()
+        if iface:
+            iface.call("ClearFinishedTasks")
+
         finished_ids = [
             tid for tid, widget in self.task_widgets.items() if widget.is_completed
         ]

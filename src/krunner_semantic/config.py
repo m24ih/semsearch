@@ -6,6 +6,7 @@ import ctypes
 import ctypes.util
 import json
 import logging
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 import shutil
@@ -132,6 +133,7 @@ class Config:
     index_hidden_files: bool = False
     enabled_presets: list[str] = field(default_factory=lambda: list(PRESET_EXCLUDES.keys()))
     custom_excludes: list[dict[str, Any]] = field(default_factory=list)
+    max_threads: int = field(default_factory=lambda: max(1, (os.cpu_count() or 4) // 2))
 
     @property
     def effective_device(self) -> str:
@@ -198,6 +200,9 @@ enabled_presets = [{enabled_presets_str}]
 custom_excludes = [
 {custom_excludes_str}
 ]
+
+# Maximum CPU threads used for indexing and inference (defaults to at most 50% of CPU cores)
+max_threads = {config.max_threads}
 """
 
 
@@ -265,6 +270,7 @@ def load_config(path: Optional[Path] = None) -> Config:
     index_hidden_files = bool(data.get("index_hidden_files", False))
     enabled_presets = list(data.get("enabled_presets", list(PRESET_EXCLUDES.keys())))
     custom_excludes = list(data.get("custom_excludes", []))
+    max_threads = int(data.get("max_threads", max(1, (os.cpu_count() or 4) // 2)))
 
     return Config(
         device=device,
@@ -276,4 +282,5 @@ def load_config(path: Optional[Path] = None) -> Config:
         index_hidden_files=index_hidden_files,
         enabled_presets=enabled_presets,
         custom_excludes=custom_excludes,
+        max_threads=max_threads,
     )

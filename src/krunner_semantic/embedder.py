@@ -10,9 +10,11 @@ import abc
 import hashlib
 import logging
 import math
+import os
 import random
+import time
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +175,7 @@ class LocalGemmaEmbedder(BaseEmbedder):
         n_ctx: int = 2048,
         fallback_to_mock: bool = True,
         verbose: bool = False,
+        max_threads: Optional[int] = None,
     ):
         """Initialize the local Gemma embedder.
 
@@ -184,6 +187,7 @@ class LocalGemmaEmbedder(BaseEmbedder):
             fallback_to_mock: If True, falls back to MockEmbedder if model file
                               is not found or llama-cpp is not installed.
             verbose: Enable verbose logging from llama.cpp.
+            max_threads: Maximum CPU threads to use (capped at 50% of available cores).
         """
         self._dim = dimension
         self._device = device.lower().strip()
@@ -192,6 +196,12 @@ class LocalGemmaEmbedder(BaseEmbedder):
         self._model_path = Path(model_path).expanduser().resolve() if model_path else None
         self._llm = None
         self._fallback_embedder: MockEmbedder | None = None
+
+        # Resource throttling: use at most 50% of CPU threads to avoid locking the system
+        total_cores = os.cpu_count() or 4
+        half_cores = max(1, total_cores // 2)
+        self._n_threads = min(max_threads if max_threads is not None else half_cores, half_cores)
+        self._n_batch = 128  # Bounded batch size to prevent CUDA/GPU bus saturation
 
         # Check availability of llama-cpp-python
         if not LLAMA_CPP_AVAILABLE:
@@ -234,13 +244,17 @@ class LocalGemmaEmbedder(BaseEmbedder):
         if wants_cuda:
             try:
                 logger.info(
-                    "Attempting to load GGUF model '%s' with CUDA (n_gpu_layers=-1)...",
+                    "Attempting to load GGUF model '%s' with CUDA (n_gpu_layers=-1, threads=%d)...",
                     self._model_path.name,
+                    self._n_threads,
                 )
                 self._llm = llama_cpp.Llama(
                     model_path=str(self._model_path),
                     embedding=True,
                     n_gpu_layers=-1,
+                    n_threads=self._n_threads,
+                    n_threads_batch=self._n_threads,
+                    n_batch=self._n_batch,
                     n_ctx=self._n_ctx,
                     verbose=self._verbose,
                 )
@@ -255,13 +269,17 @@ class LocalGemmaEmbedder(BaseEmbedder):
         # CPU fallback or explicit CPU request
         try:
             logger.info(
-                "Loading GGUF model '%s' on CPU (n_gpu_layers=0)...",
+                "Loading GGUF model '%s' on CPU (n_gpu_layers=0, threads=%d)...",
                 self._model_path.name,
+                self._n_threads,
             )
             self._llm = llama_cpp.Llama(
                 model_path=str(self._model_path),
                 embedding=True,
                 n_gpu_layers=0,
+                n_threads=self._n_threads,
+                n_threads_batch=self._n_threads,
+                n_batch=self._n_batch,
                 n_ctx=self._n_ctx,
                 verbose=self._verbose,
             )
@@ -350,6 +368,9 @@ class LocalGemmaEmbedder(BaseEmbedder):
                 for t in cleaned_texts:
                     results.append(self.embed_text(t))
 
+            # Cooperative pacing: small yield (5ms) between batches to prevent CUDA/CPU saturation
+            time.sleep(0.005)
+
         return results
 
 
@@ -357,6 +378,7 @@ def create_embedder(
     model_path: str | Path | Any = None,
     device: str = "auto",
     fallback_to_mock: bool = True,
+    max_threads: Optional[int] = None,
 ) -> BaseEmbedder:
     """Convenience factory function to create an embedder instance.
 
@@ -364,6 +386,7 @@ def create_embedder(
         model_path: Optional path to the GGUF model file, or a Config instance.
         device: Device string ('auto', 'cuda', 'cpu').
         fallback_to_mock: Whether to fall back to MockEmbedder if model is missing.
+        max_threads: Maximum CPU threads to use (capped at 50% of cores).
 
     Returns:
         An instance of BaseEmbedder (LocalGemmaEmbedder or MockEmbedder).
@@ -371,13 +394,16 @@ def create_embedder(
     if model_path is not None and hasattr(model_path, "model_path") and hasattr(model_path, "device"):
         actual_model_path = model_path.model_path
         actual_device = model_path.device
+        actual_max_threads = getattr(model_path, "max_threads", max_threads)
     else:
         actual_model_path = model_path
         actual_device = device
+        actual_max_threads = max_threads
 
     return LocalGemmaEmbedder(
         model_path=actual_model_path,
         device=actual_device,
         fallback_to_mock=fallback_to_mock,
+        max_threads=actual_max_threads,
     )
 

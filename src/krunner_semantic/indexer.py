@@ -172,6 +172,7 @@ class SemanticIndexer:
         dir_path: Path | str,
         force: bool = False,
         progress_callback: Optional[Any] = None,
+        cancel_check: Optional[Any] = None,
     ) -> dict[str, int]:
         """Recursively scan and index a directory.
 
@@ -182,6 +183,7 @@ class SemanticIndexer:
             dir_path: Root directory to scan.
             force: If True, re-index all matching files regardless of mtime/size.
             progress_callback: Optional callback(current, total, filename).
+            cancel_check: Optional callback() -> bool to abort indexing.
 
         Returns:
             Dictionary containing scan statistics:
@@ -199,6 +201,10 @@ class SemanticIndexer:
         # 1. Discover all candidate files
         candidate_paths: list[Path] = []
         for current_root, dirs, files in os.walk(root_dir, topdown=True):
+            if cancel_check and cancel_check():
+                logger.info("Discovery cancelled in '%s'.", root_dir)
+                return stats
+
             filtered_dirs = []
             for d in dirs:
                 if not self.config.index_hidden_files and d.startswith("."):
@@ -222,6 +228,10 @@ class SemanticIndexer:
         current_files_on_disk: set[str] = set()
 
         for idx, fpath in enumerate(candidate_paths):
+            if cancel_check and cancel_check():
+                logger.info("Indexing cancelled in '%s' at item %d/%d.", root_dir, idx, total_candidates)
+                break
+
             resolved_str = str(fpath.resolve())
             current_files_on_disk.add(resolved_str)
             stats["scanned"] += 1
@@ -259,6 +269,9 @@ class SemanticIndexer:
                 logger.debug("Error processing '%s': %s", fpath, exc)
                 stats["errors"] += 1
 
+            # Cooperative pacing sleep (5ms) to keep GPU and CPU free for desktop compositor
+            time.sleep(0.005)
+
         # Check for files previously indexed under root_dir that no longer exist
         root_prefix = str(root_dir)
         all_indexed = self.storage.get_all_files()
@@ -286,12 +299,14 @@ class SemanticIndexer:
         self,
         force: bool = False,
         progress_callback: Optional[Any] = None,
+        cancel_check: Optional[Any] = None,
     ) -> dict[str, int]:
         """Scan and index all directories listed in config.watch_directories.
 
         Args:
             force: If True, re-index all files unconditionally.
             progress_callback: Optional callback(current, total, filename).
+            cancel_check: Optional callback() -> bool to abort indexing.
 
         Returns:
             Cumulative statistics dictionary across all watch directories.
@@ -301,10 +316,17 @@ class SemanticIndexer:
         # Count total candidate files first across all watched directories
         all_candidates: list[tuple[Path, Path]] = []
         for watch_dir in self.config.watch_directories:
+            if cancel_check and cancel_check():
+                logger.info("Scanning all cancelled during discovery.")
+                return total_stats
+
             resolved_dir = watch_dir.expanduser().resolve()
             if not resolved_dir.is_dir():
                 continue
             for current_root, dirs, files in os.walk(resolved_dir, topdown=True):
+                if cancel_check and cancel_check():
+                    return total_stats
+
                 filtered_dirs = []
                 for d in dirs:
                     if not self.config.index_hidden_files and d.startswith("."):
@@ -328,6 +350,9 @@ class SemanticIndexer:
         processed = 0
 
         for watch_dir in self.config.watch_directories:
+            if cancel_check and cancel_check():
+                break
+
             resolved_dir = watch_dir.expanduser().resolve()
             if not resolved_dir.exists():
                 logger.debug("Watch directory does not exist: '%s'. Skipping.", resolved_dir)
@@ -338,7 +363,12 @@ class SemanticIndexer:
                 if progress_callback:
                     progress_callback(processed + curr_in_dir, total_files, fname)
 
-            dir_stats = self.index_directory(resolved_dir, force=force, progress_callback=_callback)
+            dir_stats = self.index_directory(
+                resolved_dir,
+                force=force,
+                progress_callback=_callback,
+                cancel_check=cancel_check,
+            )
             processed += dir_stats.get("scanned", 0)
             for k in total_stats:
                 total_stats[k] += dir_stats.get(k, 0)
