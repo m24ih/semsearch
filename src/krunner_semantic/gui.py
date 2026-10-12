@@ -127,6 +127,7 @@ class ModelDownloadWorker(QThread):
 class TaskProgressWidget(QFrame):
     """Stacked progress widget representing an individual active or completed indexing task."""
 
+    cancel_requested = pyqtSignal(str)   # emits task_id when user cancels a running task
     dismiss_requested = pyqtSignal(str)  # emits task_id when user dismisses
 
     def __init__(
@@ -159,14 +160,25 @@ class TaskProgressWidget(QFrame):
         self.title_label = QLabel(self.title_text)
         self.title_label.setStyleSheet("font-weight: bold;")
 
+        # Active cancel button while running
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setIcon(QIcon.fromTheme("process-stop"))
+        self.cancel_btn.setToolTip("Cancel this indexing task")
+        self.cancel_btn.setStyleSheet(
+            "font-size: 11px; padding: 2px 8px; border-radius: 3px;"
+        )
+        self.cancel_btn.clicked.connect(self._on_cancel_clicked)
+
+        # Dismiss button once task is completed/failed/cancelled
         self.dismiss_btn = QPushButton("✕")
-        self.dismiss_btn.setToolTip("Dismiss this task")
+        self.dismiss_btn.setToolTip("Dismiss this task card")
         self.dismiss_btn.setFixedSize(22, 22)
         self.dismiss_btn.setVisible(False)
         self.dismiss_btn.clicked.connect(lambda: self.dismiss_requested.emit(self.task_id))
 
         header_layout.addWidget(self.title_label)
         header_layout.addStretch()
+        header_layout.addWidget(self.cancel_btn)
         header_layout.addWidget(self.dismiss_btn)
         layout.addLayout(header_layout)
 
@@ -181,12 +193,19 @@ class TaskProgressWidget(QFrame):
         self.detail_label.setStyleSheet("color: palette(highlight); font-size: 11px;")
         layout.addWidget(self.detail_label)
 
+    def _on_cancel_clicked(self):
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.setText("Cancelling...")
+        self.detail_label.setText("Cancelling indexing task...")
+        self.cancel_requested.emit(self.task_id)
+
     def update_progress(self, percent: int, detail: str):
         self.progress_bar.setValue(percent)
         self.detail_label.setText(detail)
 
     def set_finished(self, success: bool, message: str):
         self.is_completed = True
+        self.cancel_btn.setVisible(False)
         self.dismiss_btn.setVisible(True)
         if success:
             self.progress_bar.setValue(100)
@@ -200,6 +219,15 @@ class TaskProgressWidget(QFrame):
             self.title_label.setStyleSheet("font-weight: bold; color: #d32f2f;")
             self.detail_label.setText(f"Error: {message}")
             self.detail_label.setStyleSheet("color: #d32f2f; font-size: 11px;")
+
+    def set_cancelled(self, message: str = "Cancelled by user"):
+        self.is_completed = True
+        self.cancel_btn.setVisible(False)
+        self.dismiss_btn.setVisible(True)
+        self.title_label.setText(f"⊘ {self.title_text} — Cancelled")
+        self.title_label.setStyleSheet("font-weight: bold; color: #e65100;")
+        self.detail_label.setText(message)
+        self.detail_label.setStyleSheet("color: #e65100; font-size: 11px;")
 
 
 class ReindexWorker(QThread):
@@ -923,6 +951,7 @@ class SettingsDialog(QDialog):
 
             if tid not in self.task_widgets:
                 w = TaskProgressWidget(tid, title=title, tooltip_path=tooltip)
+                w.cancel_requested.connect(self._on_cancel_task)
                 w.dismiss_requested.connect(self._on_dismiss_task)
                 self.tasks_layout.insertWidget(self.tasks_layout.count() - 1, w)
                 self.tasks_scroll.setVisible(True)
@@ -930,8 +959,19 @@ class SettingsDialog(QDialog):
 
             widget = self.task_widgets[tid]
             widget.update_progress(percent, detail)
-            if status in ("completed", "failed", "cancelled"):
-                widget.set_finished(status == "completed", detail)
+            if status == "completed":
+                widget.set_finished(True, detail)
+            elif status == "failed":
+                widget.set_finished(False, detail)
+            elif status == "cancelled":
+                widget.set_cancelled(detail)
+            elif status == "cancelling":
+                widget.cancel_btn.setEnabled(False)
+                widget.cancel_btn.setText("Cancelling...")
+            else:
+                if not widget.is_completed:
+                    widget.cancel_btn.setVisible(True)
+                    widget.dismiss_btn.setVisible(False)
 
         self._update_clear_button_visibility()
         self._refresh_stats()
@@ -973,10 +1013,22 @@ class SettingsDialog(QDialog):
         self._refresh_stats()
         self._update_clear_button_visibility()
 
-    def _on_dismiss_task(self, task_id: str):
+    def _on_cancel_task(self, task_id: str):
+        """Cancel an active indexing task on the daemon via D-Bus."""
+        logger.info("Cancelling task %s via D-Bus...", task_id)
         iface = self._get_dbus_interface()
         if iface:
             iface.call("CancelIndexing", task_id)
+        if task_id in self.workers:
+            w = self.workers[task_id]
+            if w.isRunning():
+                w.terminate()
+        self._poll_daemon_tasks()
+
+    def _on_dismiss_task(self, task_id: str):
+        iface = self._get_dbus_interface()
+        if iface:
+            iface.call("RemoveTask", task_id)
 
         if task_id in self.workers:
             w = self.workers.pop(task_id)

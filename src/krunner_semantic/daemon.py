@@ -239,10 +239,21 @@ class IndexingManager:
     def cancel_task(self, task_id: str) -> bool:
         """Cancel a running task."""
         with self._lock:
-            if task_id in self.tasks and self.tasks[task_id]["status"] == "running":
+            if task_id in self.tasks:
                 self._cancel_flags[task_id] = True
-                self.tasks[task_id]["status"] = "cancelling"
-                self.tasks[task_id]["detail"] = "Cancelling..."
+                if self.tasks[task_id]["status"] == "running":
+                    self.tasks[task_id]["status"] = "cancelling"
+                    self.tasks[task_id]["detail"] = "Cancelling..."
+                return True
+        return False
+
+    def remove_task(self, task_id: str) -> bool:
+        """Remove a task completely (and cancel if active)."""
+        with self._lock:
+            if task_id in self.tasks:
+                self._cancel_flags[task_id] = True
+                del self.tasks[task_id]
+                self._cancel_flags.pop(task_id, None)
                 return True
         return False
 
@@ -578,6 +589,11 @@ class SemanticRunner(ServiceInterface):
     def CancelIndexing(self, task_id: "s") -> "b":
         """D-Bus method: Cancel a running indexing task."""
         return self.indexing_mgr.cancel_task(task_id)
+
+    @method()
+    def RemoveTask(self, task_id: "s") -> "b":
+        """D-Bus method: Remove a task."""
+        return self.indexing_mgr.remove_task(task_id)
 
     @method()
     def ClearFinishedTasks(self) -> "b":

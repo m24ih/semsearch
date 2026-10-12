@@ -61,6 +61,32 @@ def test_task_progress_widget_failure(qapp):
     assert not widget.dismiss_btn.isHidden()
 
 
+def test_task_progress_widget_cancellation(qapp):
+    """Test widget cancel button click, signal emission, and cancelled UI display."""
+    widget = TaskProgressWidget(task_id="task_cancel_me", title="Indexing: ~/Music")
+
+    # Initial state: cancel button visible, dismiss hidden
+    assert not widget.is_completed
+    assert not widget.cancel_btn.isHidden()
+    assert widget.dismiss_btn.isHidden()
+
+    cancelled = []
+    widget.cancel_requested.connect(lambda tid: cancelled.append(tid))
+
+    # Click cancel
+    widget.cancel_btn.click()
+    assert cancelled == ["task_cancel_me"]
+    assert "Cancelling" in widget.cancel_btn.text()
+
+    # Trigger set_cancelled
+    widget.set_cancelled("Cancelled by user")
+    assert widget.is_completed
+    assert widget.cancel_btn.isHidden()
+    assert not widget.dismiss_btn.isHidden()
+    assert "Cancelled" in widget.title_label.text()
+    assert "Cancelled by user" in widget.detail_label.text()
+
+
 def test_settings_dialog_stacked_tasks_concurrency(qapp):
     """Verify that multiple indexing tasks stack vertically and update independently."""
     with tempfile.TemporaryDirectory() as tmpdir:
