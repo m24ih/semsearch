@@ -28,6 +28,7 @@ optdepends=(
 )
 provides=('krunner-semantic-search')
 conflicts=('krunner-semantic-search')
+install=krunner-semantic-search.install
 source=("git+https://github.com/m24ih/krunner-semantic-search.git")
 sha256sums=('SKIP')
 

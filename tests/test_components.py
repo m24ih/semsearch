@@ -212,4 +212,26 @@ def test_service_files_and_dbus_activation_specs():
     assert "[Install]" in systemd_content
     assert "WantedBy=graphical-session.target" in systemd_content
 
+    # 3. Uninstaller script thoroughness
+    uninstall_sh = root / "uninstall.sh"
+    assert uninstall_sh.exists(), "uninstall.sh must exist"
+    uninstall_content = uninstall_sh.read_text(encoding="utf-8")
+    assert "--purge" in uninstall_content
+    assert "systemctl --user stop krunner-semantic.service" in uninstall_content
+    assert "systemctl --user disable krunner-semantic.service" in uninstall_content
+    assert "reset-failed" in uninstall_content
+    assert ".local/share/krunner-semantic" in uninstall_content
+    assert ".config/krunner-semantic" in uninstall_content
+
+    # 4. Arch ALPM packaging hooks
+    alpm_install = root / "packaging" / "arch" / "krunner-semantic-search.install"
+    assert alpm_install.exists(), "krunner-semantic-search.install must exist"
+    alpm_content = alpm_install.read_text(encoding="utf-8")
+    assert "pre_remove()" in alpm_content
+    assert "post_remove()" in alpm_content
+    assert "pkill" in alpm_content
+
+    pkgbuild = root / "packaging" / "arch" / "PKGBUILD"
+    assert "install=krunner-semantic-search.install" in pkgbuild.read_text(encoding="utf-8")
+
 

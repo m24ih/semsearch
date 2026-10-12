@@ -1,0 +1,16 @@
+# Maintainer: Melih AK <m24ih>
+# ALPM installation and removal hooks for krunner-semantic-search
+
+pre_remove() {
+    # Terminate any running user daemon processes before system binaries are removed
+    pkill -f "krunner-semantic-daemon" 2>/dev/null || true
+}
+
+post_remove() {
+    # Refresh desktop database
+    update-desktop-database -q 2>/dev/null || true
+
+    echo ":: KRunner Semantic Search system files, D-Bus service, and plugins have been removed."
+    echo ":: Notice: Pacman preserves user files in \$HOME. To completely purge index databases and AI models, run:"
+    echo "   rm -rf ~/.local/share/krunner-semantic ~/.config/krunner-semantic"
+}
