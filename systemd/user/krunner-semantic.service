@@ -1,15 +1,20 @@
 [Unit]
 Description=KRunner Semantic Search D-Bus Service (Local AI File Search)
 Documentation=https://github.com/m24ih/krunner-semantic-search
-After=graphical-session.target
 PartOf=graphical-session.target
+After=graphical-session.target
 
 [Service]
-Type=simple
+Type=dbus
+BusName=org.kde.krunner_semantic
 ExecStart=/usr/bin/krunner-semantic-daemon
 Restart=on-failure
-RestartSec=5
+RestartSec=3
 Slice=app.slice
+
+# Resource limits to ensure responsive desktop & smooth KWin compositing
+Nice=10
+CPUQuota=600%
 
 [Install]
 WantedBy=graphical-session.target

@@ -186,3 +186,30 @@ def test_daemon_indexing_manager_and_dbus_decoupling():
         mgr.clear_finished()
         assert len(json.loads(mgr.get_tasks_json())) == 0
 
+
+def test_service_files_and_dbus_activation_specs():
+    """Verify that systemd user service and D-Bus activation service files exist and are correctly structured."""
+    root = Path(__file__).parent.parent
+
+    # 1. D-Bus activation service file
+    dbus_service_file = root / "dbus-1" / "services" / "org.kde.krunner_semantic.service"
+    assert dbus_service_file.exists(), "dbus-1/services/org.kde.krunner_semantic.service must exist"
+    dbus_content = dbus_service_file.read_text(encoding="utf-8")
+    assert "[D-BUS Service]" in dbus_content
+    assert "Name=org.kde.krunner_semantic" in dbus_content
+    assert "SystemdService=krunner-semantic.service" in dbus_content
+
+    # 2. Systemd user unit file
+    systemd_unit = root / "systemd" / "user" / "krunner-semantic.service"
+    assert systemd_unit.exists(), "systemd/user/krunner-semantic.service must exist"
+    systemd_content = systemd_unit.read_text(encoding="utf-8")
+    assert "[Unit]" in systemd_content
+    assert "[Service]" in systemd_content
+    assert "Type=dbus" in systemd_content
+    assert "BusName=org.kde.krunner_semantic" in systemd_content
+    assert "Nice=10" in systemd_content
+    assert "CPUQuota=600%" in systemd_content
+    assert "[Install]" in systemd_content
+    assert "WantedBy=graphical-session.target" in systemd_content
+
+

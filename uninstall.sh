@@ -16,6 +16,7 @@ systemctl --user disable krunner-semantic.service 2>/dev/null || true
 echo -e "${YELLOW}Removing files...${NC}"
 rm -f "${HOME}/.local/share/krunner/dbusplugins/plasma-runner-semantic.desktop"
 rm -f "${HOME}/.local/share/applications/krunner-semantic-config.desktop"
+rm -f "${HOME}/.local/share/dbus-1/services/org.kde.krunner_semantic.service"
 rm -f "${HOME}/.config/systemd/user/krunner-semantic.service"
 rm -f "${HOME}/.local/bin/krunner-semantic-daemon"
 rm -f "${HOME}/.local/bin/krunner-semantic-indexer"

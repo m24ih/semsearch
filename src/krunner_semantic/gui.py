@@ -416,6 +416,18 @@ class SettingsDialog(QDialog):
         status_header_box.addWidget(self.reindex_force_btn)
         indexing_layout.addLayout(status_header_box)
 
+        # Background Daemon Service Indicator & Action Bar
+        service_bar = QHBoxLayout()
+        self.service_status_label = QLabel("● Background Service: Checking...")
+        self.service_status_label.setStyleSheet("font-size: 11px;")
+        self.service_action_btn = QPushButton("Restart Service")
+        self.service_action_btn.setIcon(QIcon.fromTheme("system-reboot"))
+        self.service_action_btn.clicked.connect(self._toggle_service_action)
+        service_bar.addWidget(self.service_status_label)
+        service_bar.addStretch()
+        service_bar.addWidget(self.service_action_btn)
+        indexing_layout.addLayout(service_bar)
+
         # Scrollable container for stacked multi-task progress items
         self.tasks_scroll = QScrollArea()
         self.tasks_scroll.setWidgetResizable(True)
@@ -835,11 +847,58 @@ class SettingsDialog(QDialog):
         except Exception:
             return None
 
+    def _toggle_service_action(self):
+        """Start or restart the background systemd service."""
+        try:
+            subprocess.run(
+                ["systemctl", "--user", "restart", "krunner-semantic.service"],
+                check=False,
+                timeout=5.0,
+            )
+            time.sleep(0.5)
+            self._poll_daemon_tasks()
+        except Exception as e:
+            QMessageBox.warning(self, "Service Action Error", f"Failed to restart service:\n{e}")
+
+    def _ensure_daemon_running(self) -> bool:
+        """Ensure background daemon is active, attempting to start via systemctl if needed."""
+        iface = self._get_dbus_interface()
+        if iface:
+            return True
+
+        logger.info("Daemon D-Bus interface not ready; attempting to start via systemctl...")
+        try:
+            subprocess.run(
+                ["systemctl", "--user", "start", "krunner-semantic.service"],
+                check=False,
+                timeout=5.0,
+            )
+        except Exception as exc:
+            logger.debug("Failed to invoke systemctl: %s", exc)
+
+        for _ in range(10):
+            time.sleep(0.2)
+            QApplication.processEvents()
+            iface = self._get_dbus_interface()
+            if iface:
+                return True
+
+        return False
+
     def _poll_daemon_tasks(self):
         """Poll active background indexing tasks from the systemd daemon service."""
         iface = self._get_dbus_interface()
         if not iface:
+            if hasattr(self, "service_status_label"):
+                self.service_status_label.setText("● Background Service: Inactive")
+                self.service_status_label.setStyleSheet("color: #d32f2f; font-weight: bold; font-size: 11px;")
+                self.service_action_btn.setText("Start Service")
             return
+
+        if hasattr(self, "service_status_label"):
+            self.service_status_label.setText("● Background Service: Active (systemd / D-Bus)")
+            self.service_status_label.setStyleSheet("color: #2e7d32; font-weight: bold; font-size: 11px;")
+            self.service_action_btn.setText("Restart Service")
 
         reply = iface.call("GetIndexingTasks")
         if not reply or not reply.arguments():
@@ -877,54 +936,29 @@ class SettingsDialog(QDialog):
         self._refresh_stats()
 
     def _start_indexing(self, target_dir: Optional[Path] = None, force: bool = False):
-        """Start background indexing via daemon service (decoupled from GUI) or fallback worker."""
+        """Start background indexing via daemon service (strictly decoupled from GUI)."""
         self._on_save(quiet=True)
 
+        if not self._ensure_daemon_running():
+            QMessageBox.critical(
+                self,
+                "Background Service Unavailable",
+                "Could not connect to or start the background indexing service ('krunner-semantic.service').\n\n"
+                "Please verify the service status in your terminal:\n"
+                "systemctl --user status krunner-semantic.service\n\n"
+                "Indexing runs exclusively through the background service to avoid UI freezes.",
+            )
+            return
+
         iface = self._get_dbus_interface()
+        if not iface:
+            return
+
         target_str = str(target_dir.resolve()) if target_dir else ""
-
-        if iface:
-            # Delegate to systemd daemon service: continues running even if GUI is closed!
-            reply = iface.call("StartIndexing", target_str, force)
-            if reply and reply.arguments():
-                logger.info("Daemon started background indexing task '%s'", reply.arguments()[0])
-                self._poll_daemon_tasks()
-                return
-
-        # Fallback to local QThread ReindexWorker if daemon is not currently active
-        for w in self.workers.values():
-            if w.isRunning() and w.target_dir == target_dir and w.force == force:
-                name = target_dir.name if target_dir else "All Folders"
-                QMessageBox.information(
-                    self,
-                    "Task Already Running",
-                    f"An indexing task for '{name}' is already in progress.",
-                )
-                return
-
-        self._task_counter += 1
-        task_id = f"task_{self._task_counter}_{int(time.time())}"
-
-        if target_dir:
-            title = f"Folder: {target_dir.name}"
-            tooltip = str(target_dir.resolve())
-        else:
-            title = f"All Folders{' (Force)' if force else ''}"
-            tooltip = "Scanning all configured watch folders"
-
-        task_widget = TaskProgressWidget(task_id, title=title, tooltip_path=tooltip)
-        task_widget.dismiss_requested.connect(self._on_dismiss_task)
-
-        self.tasks_layout.insertWidget(self.tasks_layout.count() - 1, task_widget)
-        self.tasks_scroll.setVisible(True)
-
-        worker = ReindexWorker(self.config, target_dir=target_dir, force=force, task_id=task_id)
-        worker.progress_updated.connect(self._on_task_progress)
-        worker.reindex_finished.connect(self._on_task_finished)
-
-        self.workers[task_id] = worker
-        self.task_widgets[task_id] = task_widget
-        worker.start()
+        reply = iface.call("StartIndexing", target_str, force)
+        if reply and reply.arguments():
+            logger.info("Daemon started background indexing task '%s'", reply.arguments()[0])
+            self._poll_daemon_tasks()
 
     def _on_task_progress(self, task_id: str, percent: int, detail: str):
         widget = self.task_widgets.get(task_id)
@@ -1002,6 +1036,11 @@ class SettingsDialog(QDialog):
 
         if not quiet:
             QMessageBox.information(self, "Saved", "Settings saved successfully!")
+
+    def closeEvent(self, event):
+        """Cleanly accept close event and stop poll timer."""
+        self.poll_timer.stop()
+        event.accept()
 
 
 

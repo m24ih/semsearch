@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.kde.krunner_semantic
+Exec=/usr/bin/krunner-semantic-daemon
+SystemdService=krunner-semantic.service

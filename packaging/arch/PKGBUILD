@@ -48,6 +48,10 @@ package() {
     install -Dm644 desktop/krunner-semantic-config.desktop \
         "${pkgdir}/usr/share/applications/krunner-semantic-config.desktop"
 
+    # D-Bus service auto-activation
+    install -Dm644 dbus-1/services/org.kde.krunner_semantic.service \
+        "${pkgdir}/usr/share/dbus-1/services/org.kde.krunner_semantic.service"
+
     # Systemd user service
     install -Dm644 systemd/user/krunner-semantic.service \
         "${pkgdir}/usr/lib/systemd/user/krunner-semantic.service"

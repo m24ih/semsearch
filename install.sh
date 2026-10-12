@@ -22,9 +22,10 @@ BIN_DIR="${HOME}/.local/bin"
 DBUS_PLUGINS_DIR="${HOME}/.local/share/krunner/dbusplugins"
 APPLICATIONS_DIR="${HOME}/.local/share/applications"
 SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
+DBUS_SERVICES_DIR="${HOME}/.local/share/dbus-1/services"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-mkdir -p "${INSTALL_DIR}/models" "${BIN_DIR}" "${DBUS_PLUGINS_DIR}" "${APPLICATIONS_DIR}" "${SYSTEMD_USER_DIR}"
+mkdir -p "${INSTALL_DIR}/models" "${BIN_DIR}" "${DBUS_PLUGINS_DIR}" "${APPLICATIONS_DIR}" "${SYSTEMD_USER_DIR}" "${DBUS_SERVICES_DIR}"
 
 # 1. Check Python 3
 echo -e "\n${YELLOW}[1/6] Checking Python runtime...${NC}"
@@ -56,10 +57,15 @@ for script in krunner-semantic-daemon krunner-semantic-indexer krunner-semantic-
 done
 
 # 4. Install Desktop Files & KRunner D-Bus Runner
-echo -e "\n${YELLOW}[4/6] Registering KRunner D-Bus Runner and Settings Launcher...${NC}"
+echo -e "\n${YELLOW}[4/6] Registering KRunner D-Bus Runner, Activation & Settings Launcher...${NC}"
 # KRunner runner registration
 cp "${REPO_DIR}/desktop/plasma-runner-semantic.desktop" "${DBUS_PLUGINS_DIR}/plasma-runner-semantic.desktop"
 echo -e "  Installed ${GREEN}${DBUS_PLUGINS_DIR}/plasma-runner-semantic.desktop${NC}"
+
+# D-Bus service auto-activation file
+sed "s|Exec=/usr/bin/krunner-semantic-daemon|Exec=${BIN_DIR}/krunner-semantic-daemon|g" \
+    "${REPO_DIR}/dbus-1/services/org.kde.krunner_semantic.service" > "${DBUS_SERVICES_DIR}/org.kde.krunner_semantic.service"
+echo -e "  Installed ${GREEN}${DBUS_SERVICES_DIR}/org.kde.krunner_semantic.service${NC}"
 
 # Application launcher
 sed "s|Exec=krunner-semantic-config|Exec=${BIN_DIR}/krunner-semantic-config|g" \
@@ -69,6 +75,7 @@ echo -e "  Installed ${GREEN}${APPLICATIONS_DIR}/krunner-semantic-config.desktop
 
 # 5. Setup Systemd User Service
 echo -e "\n${YELLOW}[5/6] Configuring systemd background daemon...${NC}"
+systemctl --user stop krunner-semantic.service 2>/dev/null || true
 sed "s|ExecStart=/usr/bin/krunner-semantic-daemon|ExecStart=${BIN_DIR}/krunner-semantic-daemon|g" \
     "${REPO_DIR}/systemd/user/krunner-semantic.service" > "${SYSTEMD_USER_DIR}/krunner-semantic.service"
 systemctl --user daemon-reload

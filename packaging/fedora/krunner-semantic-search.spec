@@ -53,6 +53,12 @@ install -D -p -m 0644 desktop/krunner-semantic-config.desktop \
 sed -i 's|^Exec=.*|Exec=%{_bindir}/krunner-semantic-config|' \
     %{buildroot}%{_datadir}/applications/krunner-semantic-config.desktop
 
+# Install D-Bus auto-activation service file
+install -D -p -m 0644 dbus-1/services/org.kde.krunner_semantic.service \
+    %{buildroot}%{_datadir}/dbus-1/services/org.kde.krunner_semantic.service
+sed -i 's|^Exec=.*|Exec=%{_bindir}/krunner-semantic-daemon|' \
+    %{buildroot}%{_datadir}/dbus-1/services/org.kde.krunner_semantic.service
+
 # Install systemd user service
 install -D -p -m 0644 systemd/user/krunner-semantic.service \
     %{buildroot}%{_userunitdir}/krunner-semantic.service
@@ -79,6 +85,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/krunner-semantic-conf
 %{_bindir}/krunner-semantic-config
 %{_datadir}/krunner/dbusplugins/plasma-runner-semantic.desktop
 %{_datadir}/applications/krunner-semantic-config.desktop
+%{_datadir}/dbus-1/services/org.kde.krunner_semantic.service
 %{_userunitdir}/krunner-semantic.service
 
 %changelog
