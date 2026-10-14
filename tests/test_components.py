@@ -20,7 +20,7 @@ def test_config_defaults_and_serialization():
         assert cfg_path.exists()
         assert cfg.device == "auto"
         assert cfg.max_results == 5
-        assert cfg.similarity_threshold == 0.55
+        assert cfg.similarity_threshold == 0.40
         assert cfg.effective_device in ("cuda", "cpu")
         assert cfg.index_hidden_files is False
         assert len(cfg.enabled_presets) > 0

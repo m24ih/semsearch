@@ -129,7 +129,7 @@ class Config:
     db_path: Path = field(default_factory=lambda: DEFAULT_DB_PATH)
     watch_directories: list[Path] = field(default_factory=lambda: list(DEFAULT_WATCH_DIRS))
     max_results: int = 5
-    similarity_threshold: float = 0.55
+    similarity_threshold: float = 0.40
     index_hidden_files: bool = False
     enabled_presets: list[str] = field(default_factory=lambda: list(PRESET_EXCLUDES.keys()))
     custom_excludes: list[dict[str, Any]] = field(default_factory=list)

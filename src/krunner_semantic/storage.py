@@ -211,7 +211,9 @@ class StorageManager:
         # 1. Lexical Filename Matching (Instant Exact/Partial File Name Hit)
         if query_text and len(query_text.strip()) >= 2:
             clean_token = query_text.strip().lower()
+            tokens = [t for t in clean_token.split() if len(t) >= 2]
             try:
+                # 1a. Exact substring in file path
                 lex_cursor = self.conn.execute(
                     """
                     SELECT
@@ -245,6 +247,83 @@ class StorageManager:
                             "mtime": float(row["mtime"]),
                             "file_size": int(row["file_size"]),
                         })
+
+                # 1b. Multi-token match (all tokens appear in file path)
+                if len(tokens) > 1 and len(results) < limit:
+                    conditions = " AND ".join(["LOWER(f.file_path) LIKE ?" for _ in tokens])
+                    params = [f"%{t}%" for t in tokens] + [limit - len(results)]
+                    multi_cursor = self.conn.execute(
+                        f"""
+                        SELECT
+                            f.id AS file_id,
+                            f.file_path,
+                            f.mtime,
+                            f.file_size,
+                            COALESCE(c.id, 0) AS chunk_id,
+                            COALESCE(c.chunk_index, 0) AS chunk_index,
+                            COALESCE(c.text_content, f.file_path) AS text_content
+                        FROM files f
+                        LEFT JOIN chunks c ON c.file_id = f.id AND c.chunk_index = 0
+                        WHERE {conditions}
+                        LIMIT ?
+                        """,
+                        params,
+                    )
+                    for row in multi_cursor.fetchall():
+                        f_path = row["file_path"]
+                        if f_path not in seen_files:
+                            seen_files.add(f_path)
+                            results.append({
+                                "chunk_id": int(row["chunk_id"]),
+                                "file_id": int(row["file_id"]),
+                                "file_path": f_path,
+                                "chunk_index": int(row["chunk_index"]),
+                                "text": row["text_content"],
+                                "score": 0.90,
+                                "distance": 0.10,
+                                "mtime": float(row["mtime"]),
+                                "file_size": int(row["file_size"]),
+                            })
+
+                # 1c. Individual significant token match in file basename (e.g. "cars" in "Disney•Pixar Cars")
+                if len(tokens) > 1 and len(results) < limit:
+                    for t in tokens:
+                        if len(t) < 3 or t in ("movie", "film", "doc", "file", "text", "test", "note", "notes"):
+                            continue
+                        token_cursor = self.conn.execute(
+                            """
+                            SELECT
+                                f.id AS file_id,
+                                f.file_path,
+                                f.mtime,
+                                f.file_size,
+                                COALESCE(c.id, 0) AS chunk_id,
+                                COALESCE(c.chunk_index, 0) AS chunk_index,
+                                COALESCE(c.text_content, f.file_path) AS text_content
+                            FROM files f
+                            LEFT JOIN chunks c ON c.file_id = f.id AND c.chunk_index = 0
+                            WHERE LOWER(f.file_path) LIKE ?
+                            LIMIT ?
+                            """,
+                            (f"%{t}%", limit - len(results)),
+                        )
+                        for row in token_cursor.fetchall():
+                            f_path = row["file_path"]
+                            if f_path not in seen_files:
+                                seen_files.add(f_path)
+                                results.append({
+                                    "chunk_id": int(row["chunk_id"]),
+                                    "file_id": int(row["file_id"]),
+                                    "file_path": f_path,
+                                    "chunk_index": int(row["chunk_index"]),
+                                    "text": row["text_content"],
+                                    "score": 0.85,
+                                    "distance": 0.15,
+                                    "mtime": float(row["mtime"]),
+                                    "file_size": int(row["file_size"]),
+                                })
+                            if len(results) >= limit:
+                                break
             except Exception as lex_exc:
                 logger.warning("Lexical filename matching error: %s", lex_exc)
 
