@@ -58,3 +58,7 @@ roadmap.md
 *.pem
 credentials.json
 token*
+
+# Node / Extension
+node_modules/
+

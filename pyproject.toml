@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
+krunner-semantic-search = "krunner_semantic.cli:main"
 krunner-semantic-daemon = "krunner_semantic.daemon:main"
 krunner-semantic-indexer = "krunner_semantic.indexer:main"
 krunner-semantic-config = "krunner_semantic.gui:main"

@@ -21,10 +21,23 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
+from functools import wraps
 from dbus_next import Variant
 from dbus_next.aio import MessageBus
 from dbus_next.constants import NameFlag, RequestNameReply
-from dbus_next.service import ServiceInterface, method
+from dbus_next.service import ServiceInterface, method as _dbus_method
+
+def method(*args, **kwargs):
+    """Wrapper around dbus_next.service.method ensuring direct calls return function values."""
+    dec = _dbus_method(*args, **kwargs)
+    def decorator(fn):
+        wrapped_dbus = dec(fn)
+        @wraps(fn)
+        def caller(*a, **kw):
+            return fn(*a, **kw)
+        caller.__DBUS_METHOD = wrapped_dbus.__DBUS_METHOD
+        return caller
+    return decorator
 
 from krunner_semantic.config import Config, load_config
 from krunner_semantic.storage import StorageManager
@@ -641,10 +654,91 @@ class SemanticRunner(ServiceInterface):
             logger.error("Failed to reload configuration: %s", exc)
             return False
 
+    def search_json(self, query: str, limit: int = 10) -> str:
+        """Search the semantic index and return results as a JSON string.
+
+        Args:
+            query: The search query string.
+            limit: Maximum number of results to return (default 10).
+
+        Returns:
+            JSON-encoded string containing matching documents and scores.
+        """
+        raw_query = query.strip()
+        if not raw_query:
+            return "[]"
+
+        # Strip trigger prefix if present
+        prefix = self.config.trigger_prefix.strip()
+        clean_query = raw_query
+        if prefix:
+            if raw_query.lower().startswith(prefix.lower()):
+                clean_query = raw_query[len(prefix):].strip()
+            elif prefix.endswith(":") and raw_query.lower().startswith(prefix[:-1].lower() + " "):
+                clean_query = raw_query[len(prefix[:-1]):].strip()
+
+        if not clean_query:
+            return "[]"
+
+        query_vec = self._embed_query(clean_query)
+        if query_vec is None:
+            return "[]"
+
+        try:
+            effective_threshold = self.config.similarity_threshold
+            embedder_instance = self._ensure_embedder()
+            if embedder_instance and (
+                getattr(embedder_instance, "is_mock", False)
+                or embedder_instance.__class__.__name__ == "MockEmbedder"
+            ):
+                effective_threshold = min(effective_threshold, 0.10)
+
+            results = self.storage.search(
+                query_vector=query_vec,
+                limit=limit if limit > 0 else self.config.max_results,
+                threshold=effective_threshold,
+                deduplicate_files=True,
+                query_text=clean_query,
+            )
+        except Exception as exc:
+            logger.error("Error executing vector search in storage: %s", exc)
+            return "[]"
+
+        output_items = []
+        for item in results:
+            file_path = str(item.get("file_path", ""))
+            score = float(item.get("score", 0.0))
+            percentage = int(round(score * 100))
+            chunk_text = item.get("text", "")
+            snippet = " ".join(chunk_text.split())[:120]
+            if len(chunk_text) > 120:
+                snippet += "..."
+            chunk_id = int(item.get("chunk_id", 0))
+            mtime = float(item.get("mtime", 0.0))
+
+            output_items.append({
+                "file_path": file_path,
+                "score": score,
+                "percentage": percentage,
+                "snippet": snippet,
+                "chunk_id": chunk_id,
+                "mtime": mtime,
+            })
+
+        return json.dumps(output_items)
+
+    @method()
+    def SearchJson(self, query: "s", limit: "i") -> "s":
+        """D-Bus method: Search semantic index and return results as a JSON string."""
+        return self.search_json(query, limit)
+
     @method()
     def ReloadConfig(self) -> "b":
         """D-Bus method: Reload configuration settings from disk."""
         return self.reload_config()
+
+
+KRunnerInterface = SemanticRunner
 
 
 async def run_daemon(config: Config) -> None:

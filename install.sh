@@ -51,10 +51,12 @@ fi
 
 # 3. Create CLI Symlinks in ~/.local/bin
 echo -e "\n${YELLOW}[3/6] Linking executables to ${BIN_DIR}...${NC}"
-for script in krunner-semantic-daemon krunner-semantic-indexer krunner-semantic-config krunner-semantic-launcher; do
+for script in krunner-semantic-daemon krunner-semantic-indexer krunner-semantic-config krunner-semantic-launcher krunner-semantic-search; do
     ln -sf "${VENV_DIR}/bin/${script}" "${BIN_DIR}/${script}"
     echo -e "  Linked ${GREEN}${BIN_DIR}/${script}${NC}"
 done
+ln -sf "${BIN_DIR}/krunner-semantic-search" "${BIN_DIR}/semantic-search"
+echo -e "  Linked ${GREEN}${BIN_DIR}/semantic-search${NC}"
 
 # 4. Install Desktop Files & KRunner D-Bus Runner
 echo -e "\n${YELLOW}[4/6] Registering KRunner D-Bus Runner, Activation & Launchers...${NC}"
@@ -80,6 +82,23 @@ chmod +x "${APPLICATIONS_DIR}/krunner-semantic-launcher.desktop"
 echo -e "  Installed ${GREEN}${APPLICATIONS_DIR}/krunner-semantic-launcher.desktop${NC}"
 kbuildsycoca6 --noincremental 2>/dev/null || update-desktop-database "${APPLICATIONS_DIR}" 2>/dev/null || true
 
+# 4b. Optional Vicinae Launcher Extension Integration
+VICINAE_EXT_DIR="${HOME}/.local/share/vicinae/extensions"
+if command -v vicinae &> /dev/null || [ -d "${HOME}/.local/share/vicinae" ]; then
+    echo -e "\n${YELLOW}[+] Vicinae launcher detected! Installing Vicinae extension...${NC}"
+    mkdir -p "${VICINAE_EXT_DIR}"
+    if [ -f "${REPO_DIR}/extensions/vicinae/index.js" ]; then
+        mkdir -p "${VICINAE_EXT_DIR}/krunner-semantic-search"
+        cp -r "${REPO_DIR}/extensions/vicinae/package.json" "${VICINAE_EXT_DIR}/krunner-semantic-search/"
+        cp -r "${REPO_DIR}/extensions/vicinae/plugin.json" "${VICINAE_EXT_DIR}/krunner-semantic-search/"
+        cp -r "${REPO_DIR}/extensions/vicinae/index.js" "${VICINAE_EXT_DIR}/krunner-semantic-search/"
+        [ -f "${REPO_DIR}/extensions/vicinae/command-icon.png" ] && cp "${REPO_DIR}/extensions/vicinae/command-icon.png" "${VICINAE_EXT_DIR}/krunner-semantic-search/"
+        echo -e "  Installed Vicinae extension to ${GREEN}${VICINAE_EXT_DIR}/krunner-semantic-search${NC}"
+    else
+        echo -e "  ${YELLOW}Extension not yet built. Run 'npm run build' inside extensions/vicinae.${NC}"
+    fi
+fi
+
 # Ensure systemd user session includes BIN_DIR in PATH for desktop launchers
 mkdir -p "${HOME}/.config/environment.d"
 echo "PATH=\"${BIN_DIR}:\${PATH}\"" > "${HOME}/.config/environment.d/10-krunner-semantic-path.conf"
@@ -104,6 +123,10 @@ echo -e "${GREEN}✓ Installation complete successfully!                        
 echo -e "${GREEN}====================================================================${NC}"
 echo -e "You can now:"
 echo -e "  1. Open KRunner (${YELLOW}Alt + Space${NC}) and type: ${YELLOW}sem: <your query>${NC}"
-echo -e "  2. Open GUI Settings by typing ${YELLOW}sem: settings${NC} in KRunner, or running:"
+echo -e "  2. Search from CLI: ${YELLOW}krunner-semantic-search --query \"<your query>\"${NC}"
+if command -v vicinae &> /dev/null; then
+    echo -e "  3. Open Vicinae (${YELLOW}Super + Ctrl + Space${NC}) and run: ${YELLOW}Semantic File Search${NC}"
+fi
+echo -e "  4. Open GUI Settings by typing ${YELLOW}sem: settings${NC} in KRunner, or running:"
 echo -e "     ${YELLOW}krunner-semantic-config${NC}"
-echo -e "  3. Download the official EmbeddingGemma model directly from the Settings GUI."
+echo -e "  5. Download the official EmbeddingGemma model directly from the Settings GUI."

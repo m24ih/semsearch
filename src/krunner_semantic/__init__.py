@@ -9,6 +9,7 @@ from __future__ import annotations
 from krunner_semantic.config import Config, load_config
 from krunner_semantic.embedder import (
     BaseEmbedder,
+    GemmaEmbedder,
     LocalGemmaEmbedder,
     MockEmbedder,
     create_embedder,
@@ -25,6 +26,7 @@ from krunner_semantic.extractors import (
     extract_file,
     can_extract_file,
 )
+from krunner_semantic.daemon import KRunnerInterface, SemanticRunner
 from krunner_semantic.indexer import SemanticIndexer
 from krunner_semantic.storage import StorageManager
 
@@ -35,6 +37,7 @@ __all__ = [
     "Config",
     "load_config",
     "BaseEmbedder",
+    "GemmaEmbedder",
     "LocalGemmaEmbedder",
     "MockEmbedder",
     "create_embedder",
@@ -48,6 +51,8 @@ __all__ = [
     "chunk_text",
     "extract_file",
     "can_extract_file",
+    "KRunnerInterface",
+    "SemanticRunner",
     "SemanticIndexer",
     "StorageManager",
 ]

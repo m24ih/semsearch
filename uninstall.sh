@@ -42,7 +42,10 @@ rm -f "${HOME}/.local/bin/krunner-semantic-daemon"
 rm -f "${HOME}/.local/bin/krunner-semantic-indexer"
 rm -f "${HOME}/.local/bin/krunner-semantic-config"
 rm -f "${HOME}/.local/bin/krunner-semantic-launcher"
+rm -f "${HOME}/.local/bin/krunner-semantic-search"
+rm -f "${HOME}/.local/bin/semantic-search"
 rm -f "${HOME}/.config/environment.d/10-krunner-semantic-path.conf"
+rm -rf "${HOME}/.local/share/vicinae/extensions/krunner-semantic-search"
 
 # Clean up empty parent directories if applicable
 rmdir "${HOME}/.local/share/krunner/dbusplugins" 2>/dev/null || true

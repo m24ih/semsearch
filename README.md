@@ -127,7 +127,46 @@ Inside the settings window, you can:
 - Watch real-time indexing progress percentage (`xx% — Indexing: report.pdf [120/267]`).
 - Toggle between **Auto (CUDA GPU)** and **CPU** inference modes.
 
-### 3. Command Line Interface (CLI)
+### 3. Vicinae & Raycast Launcher Integration
+
+The search engine includes a native extension compatible with **[Vicinae](https://vicinae.com)** (Linux) and **[Raycast](https://raycast.com)**:
+
+* **Vicinae (Linux):** Auto-detected during `./install.sh`. You can also manually link the extension:
+  ```bash
+  ln -sfn "$(pwd)/extensions/vicinae" ~/.local/share/vicinae/extensions/krunner-semantic-search
+  ```
+  Open Vicinae (**Super + Ctrl + Space** or **Alt + Space**) and run **"Semantic File Search"**. Search concepts live as you type, preview text chunks with markdown, and use standard actions (`Enter` to open, `Ctrl+Enter` to reveal in file manager).
+
+* **Raycast (macOS / Windows):**
+  ```bash
+  cd extensions/vicinae
+  npm install
+  npm run build
+  ```
+
+* **Standalone Vicinae Script Command:**
+  For users who prefer zero-build script commands without Node.js:
+  ```bash
+  # Test the script command directly:
+  scripts/vicinae/semantic-search.py "rental contract"
+  ```
+
+### 4. Fast CLI Querying
+
+Search your semantic index directly from terminal scripts or third-party launchers:
+
+```bash
+# Human-readable formatted search results:
+krunner-semantic-search --query "rental contract"
+
+# Pure JSON output for automation, scripts, or custom launchers:
+krunner-semantic-search --query "machine learning syllabus" --limit 5 --json
+
+# Direct alias:
+semantic-search --query "vector database benchmark"
+```
+
+### 5. Command Line Indexer (CLI)
 
 ```bash
 # Scan and index all configured watch directories incrementally:

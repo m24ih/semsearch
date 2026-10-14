@@ -407,3 +407,8 @@ def create_embedder(
         max_threads=actual_max_threads,
     )
 
+
+# Alias for convenience and backward compatibility
+GemmaEmbedder = LocalGemmaEmbedder
+
+
