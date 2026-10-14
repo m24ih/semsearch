@@ -311,14 +311,16 @@ class StorageManager:
                             f_path = row["file_path"]
                             if f_path not in seen_files:
                                 seen_files.add(f_path)
+                                is_in_filename = t in Path(f_path).name.lower()
+                                token_score = 0.90 if is_in_filename else 0.60
                                 results.append({
                                     "chunk_id": int(row["chunk_id"]),
                                     "file_id": int(row["file_id"]),
                                     "file_path": f_path,
                                     "chunk_index": int(row["chunk_index"]),
                                     "text": row["text_content"],
-                                    "score": 0.85,
-                                    "distance": 0.15,
+                                    "score": token_score,
+                                    "distance": round(1.0 - token_score, 2),
                                     "mtime": float(row["mtime"]),
                                     "file_size": int(row["file_size"]),
                                 })

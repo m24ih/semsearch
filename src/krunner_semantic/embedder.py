@@ -106,6 +106,21 @@ class BaseEmbedder(abc.ABC):
         pass
 
 
+    def embed_query(self, query: str) -> list[float]:
+        """Generate a query embedding using the official Google EmbeddingGemma task prefix."""
+        cleaned = query.strip() if query else ""
+        return self.embed_text(f"task: search result | query: {cleaned}")
+
+    def embed_document(self, text: str, title: str = "none") -> list[float]:
+        """Generate a document chunk embedding conditioned with document title."""
+        cleaned = text.strip() if text else ""
+        return self.embed_text(f"title: {title or 'none'} | text: {cleaned}")
+
+    def embed_document_batch(self, texts: list[str], title: str = "none") -> list[list[float]]:
+        """Generate embeddings for a batch of document chunks with title prefix."""
+        prefixed = [f"title: {title or 'none'} | text: {t.strip()}" for t in texts]
+        return self.embed_batch(prefixed)
+
     @property
     def is_mock(self) -> bool:
         """Return True if this embedder is running in mock mode."""

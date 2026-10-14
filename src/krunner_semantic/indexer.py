@@ -135,9 +135,8 @@ class SemanticIndexer:
 
             # Extract text / metadata
             text_content = self.registry.extract(file_path)
-            if not text_content or not text_content.strip():
-                logger.debug("No extractable text found in '%s'.", file_path)
-                # If it was previously indexed, remove it from index
+            if not text_content or len(text_content.strip()) < 20:
+                logger.debug("Skipping '%s': content too short or empty (<20 chars).", file_path)
                 self.storage.delete_file(file_path)
                 return False
 
@@ -147,8 +146,11 @@ class SemanticIndexer:
                 self.storage.delete_file(file_path)
                 return False
 
-            # Generate normalized vector embeddings
-            embeddings = self.embedder.embed_batch(chunks)
+            # Generate normalized vector embeddings conditioned with document title
+            if hasattr(self.embedder, "embed_document_batch"):
+                embeddings = self.embedder.embed_document_batch(chunks, title=file_path.name)
+            else:
+                embeddings = self.embedder.embed_batch(chunks)
 
             # Prepare tuples for storage: (chunk_index, text_content, embedding)
             chunk_tuples = [
