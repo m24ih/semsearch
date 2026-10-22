@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 import tempfile
+import os
 import pytest
 from PIL import Image
 
@@ -13,6 +14,7 @@ from krunner_semantic.embedder import (
     BaseEmbedder,
     LocalGemmaEmbedder,
     MockEmbedder,
+    configure_device_environment,
     create_embedder,
     normalize_l2,
 )
@@ -75,6 +77,23 @@ class TestEmbedder:
         vec = embedder.embed_text("sample")
         assert len(vec) == 768
         assert abs(math.sqrt(sum(x * x for x in vec)) - 1.0) < 1e-6
+
+    def test_configure_device_environment_cpu_and_cuda(self):
+        # Setting CPU must set CUDA_VISIBLE_DEVICES to empty string
+        configure_device_environment("cpu")
+        assert os.environ.get("CUDA_VISIBLE_DEVICES") == ""
+
+        # Setting CUDA or auto must remove the empty string restriction
+        configure_device_environment("cuda")
+        assert os.environ.get("CUDA_VISIBLE_DEVICES") != ""
+
+        # Setting CPU again
+        configure_device_environment("cpu")
+        assert os.environ.get("CUDA_VISIBLE_DEVICES") == ""
+
+        # Auto restores
+        configure_device_environment("auto")
+        assert os.environ.get("CUDA_VISIBLE_DEVICES") != ""
 
 
 class TestExtractors:

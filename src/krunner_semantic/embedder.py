@@ -18,6 +18,22 @@ from typing import Any, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
+
+def configure_device_environment(device: str) -> None:
+    """Configure environment variables based on the selected compute device.
+
+    When device is 'cpu', sets CUDA_VISIBLE_DEVICES='' to prevent CUDA driver
+    initialization and guarantee 0 MiB VRAM consumption.
+    When device is 'cuda' or 'auto', removes empty CUDA_VISIBLE_DEVICES if set.
+    """
+    dev = device.lower().strip() if device else "auto"
+    if dev == "cpu":
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    elif dev in ("cuda", "auto"):
+        if os.environ.get("CUDA_VISIBLE_DEVICES") == "":
+            del os.environ["CUDA_VISIBLE_DEVICES"]
+
+
 def _setup_cuda_env() -> None:
     """Preload NVIDIA CUDA/cuBLAS runtime shared libraries from site-packages if present."""
     import ctypes
@@ -206,6 +222,7 @@ class LocalGemmaEmbedder(BaseEmbedder):
         """
         self._dim = dimension
         self._device = device.lower().strip()
+        configure_device_environment(self._device)
         self._n_ctx = n_ctx
         self._verbose = verbose
         self._model_path = Path(model_path).expanduser().resolve() if model_path else None
@@ -257,6 +274,7 @@ class LocalGemmaEmbedder(BaseEmbedder):
         wants_cuda = self._device in ("cuda", "auto")
 
         if wants_cuda:
+            configure_device_environment("cuda")
             try:
                 logger.info(
                     "Attempting to load GGUF model '%s' with CUDA (n_gpu_layers=-1, threads=%d)...",
@@ -281,7 +299,8 @@ class LocalGemmaEmbedder(BaseEmbedder):
                     e,
                 )
 
-        # CPU fallback or explicit CPU request
+        # CPU fallback or explicit CPU request: isolate CUDA to ensure 0 MiB VRAM consumption
+        configure_device_environment("cpu")
         try:
             logger.info(
                 "Loading GGUF model '%s' on CPU (n_gpu_layers=0, threads=%d)...",
@@ -414,6 +433,8 @@ def create_embedder(
         actual_model_path = model_path
         actual_device = device
         actual_max_threads = max_threads
+
+    configure_device_environment(actual_device)
 
     return LocalGemmaEmbedder(
         model_path=actual_model_path,

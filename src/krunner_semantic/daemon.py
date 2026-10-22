@@ -643,7 +643,18 @@ class SemanticRunner(ServiceInterface):
     def reload_config(self) -> bool:
         """Reload configuration settings from disk."""
         try:
+            old_device = self.config.effective_device
             self.config = load_config()
+            from krunner_semantic.embedder import configure_device_environment
+
+            configure_device_environment(self.config.effective_device)
+            if old_device != self.config.effective_device:
+                logger.info(
+                    "Device changed from %s to %s during config reload. Resetting embedder.",
+                    old_device,
+                    self.config.effective_device,
+                )
+                self.embedder = None
             logger.info(
                 "Configuration reloaded in daemon. Trigger prefix: '%s', require_prefix: %s",
                 self.config.trigger_prefix,
@@ -747,6 +758,10 @@ async def run_daemon(config: Config) -> None:
     Args:
         config: Configuration settings.
     """
+    from krunner_semantic.embedder import configure_device_environment
+
+    configure_device_environment(config.effective_device)
+
     logger.info("Connecting to session D-Bus...")
     bus = await MessageBus().connect()
 
@@ -837,6 +852,10 @@ def main() -> None:
     config = load_config(args.config)
     if args.device:
         config.device = args.device
+
+    from krunner_semantic.embedder import configure_device_environment
+
+    configure_device_environment(config.effective_device)
 
     try:
         asyncio.run(run_daemon(config))
