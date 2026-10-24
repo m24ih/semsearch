@@ -650,11 +650,16 @@ class SemanticRunner(ServiceInterface):
             configure_device_environment(self.config.effective_device)
             if old_device != self.config.effective_device:
                 logger.info(
-                    "Device changed from %s to %s during config reload. Resetting embedder.",
+                    "Device changed from %s to %s during config reload. Restarting daemon to cleanly reset hardware context.",
                     old_device,
                     self.config.effective_device,
                 )
                 self.embedder = None
+                try:
+                    loop = asyncio.get_running_loop()
+                    loop.call_later(0.5, self._restart_service)
+                except Exception:
+                    pass
             logger.info(
                 "Configuration reloaded in daemon. Trigger prefix: '%s', require_prefix: %s",
                 self.config.trigger_prefix,
@@ -664,6 +669,18 @@ class SemanticRunner(ServiceInterface):
         except Exception as exc:
             logger.error("Failed to reload configuration: %s", exc)
             return False
+
+    def _restart_service(self) -> None:
+        """Restart daemon process or systemd service to cleanly reset driver hardware state."""
+        try:
+            subprocess.run(
+                ["systemctl", "--user", "restart", "krunner-semantic.service"],
+                check=False,
+                timeout=5.0,
+            )
+        except Exception as exc:
+            logger.debug("Failed to restart via systemctl: %s", exc)
+            os._exit(0)
 
     def search_json(self, query: str, limit: int = 10) -> str:
         """Search the semantic index and return results as a JSON string.
