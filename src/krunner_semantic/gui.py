@@ -720,6 +720,7 @@ class SettingsDialog(QDialog):
         self.hidden_files_cb.setChecked(self.config.index_hidden_files)
 
         # Device
+        self._saved_device = self.config.device
         idx = self.device_combo.findData(self.config.device)
         if idx >= 0:
             self.device_combo.setCurrentIndex(idx)
@@ -1161,10 +1162,13 @@ class SettingsDialog(QDialog):
 
     def _on_save(self, quiet: bool = False):
         """Save form data into config.toml."""
+        new_device = self.device_combo.currentData()
+        device_changed = hasattr(self, "_saved_device") and self._saved_device != new_device
+
         new_dirs = [Path(self.dir_list.item(i).text()) for i in range(self.dir_list.count())]
         self.config.watch_directories = new_dirs
         self.config.index_hidden_files = self.hidden_files_cb.isChecked()
-        self.config.device = self.device_combo.currentData()
+        self.config.device = new_device
         self.config.model_path = Path(self.model_path_edit.text().strip())
         self.config.max_results = self.max_results_spin.value()
         self.config.similarity_threshold = self.threshold_slider.value() / 100.0
@@ -1189,15 +1193,40 @@ class SettingsDialog(QDialog):
         self.config.require_prefix = self.require_prefix_cb.isChecked()
 
         save_config(self.config, self.config_path)
+        self._saved_device = new_device
         self._check_model_status()
 
-        # Notify daemon to immediately reload config without restart
-        iface = self._get_dbus_interface()
-        if iface:
+        # If compute device changed, restart daemon service to cleanly release or allocate GPU contexts
+        if device_changed:
+            restarted = False
             try:
-                iface.call("ReloadConfig")
+                res = subprocess.run(
+                    ["systemctl", "--user", "restart", "krunner-semantic.service"],
+                    check=False,
+                    timeout=5.0,
+                    capture_output=True,
+                )
+                if res.returncode == 0:
+                    restarted = True
+                    logger.info("Restarted krunner-semantic.service due to compute device change.")
             except Exception as exc:
-                logger.debug("Failed to invoke ReloadConfig via D-Bus: %s", exc)
+                logger.debug("Failed to restart systemd service: %s", exc)
+
+            if not restarted:
+                iface = self._get_dbus_interface()
+                if iface:
+                    try:
+                        iface.call("ReloadConfig")
+                    except Exception as exc:
+                        logger.debug("Failed to invoke ReloadConfig via D-Bus: %s", exc)
+        else:
+            # Notify daemon to immediately reload config without restart
+            iface = self._get_dbus_interface()
+            if iface:
+                try:
+                    iface.call("ReloadConfig")
+                except Exception as exc:
+                    logger.debug("Failed to invoke ReloadConfig via D-Bus: %s", exc)
 
         if not quiet:
             QMessageBox.information(self, "Saved", "Settings saved successfully!")
