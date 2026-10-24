@@ -51,6 +51,16 @@ DBUS_INTERFACE_NAME = "org.kde.krunner1"
 # Mapping common file extensions to KDE / freedesktop icon names
 EXTENSION_ICONS: dict[str, str] = {
     ".pdf": "application-pdf",
+    ".docx": "x-office-document",
+    ".doc": "x-office-document",
+    ".odt": "x-office-document",
+    ".pptx": "x-office-presentation",
+    ".ppt": "x-office-presentation",
+    ".odp": "x-office-presentation",
+    ".xlsx": "x-office-spreadsheet",
+    ".xls": "x-office-spreadsheet",
+    ".ods": "x-office-spreadsheet",
+    ".epub": "accessories-dictionary",
     ".md": "text-markdown",
     ".markdown": "text-markdown",
     ".txt": "text-plain",

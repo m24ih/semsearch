@@ -9,7 +9,10 @@ from __future__ import annotations
 import abc
 import logging
 from pathlib import Path
+import re
 from typing import Sequence
+import xml.etree.ElementTree as ET
+import zipfile
 
 logger = logging.getLogger(__name__)
 
@@ -174,24 +177,46 @@ class TextExtractor(BaseExtractor):
                 )
                 return None
 
+            content = None
             # First attempt: standard UTF-8
             try:
                 content = file_path.read_text(encoding="utf-8")
-                return content if content.strip() else None
             except UnicodeDecodeError:
                 pass
 
             # Second attempt: UTF-8 with surrogate escape or Latin-1
-            try:
-                content = file_path.read_text(encoding="latin-1")
-                return content if content.strip() else None
-            except Exception as e:
-                logger.debug("Failed reading file '%s' with fallback encoding: %s", file_path, e)
+            if content is None:
+                try:
+                    content = file_path.read_text(encoding="latin-1")
+                except Exception as e:
+                    logger.debug("Failed reading file '%s' with fallback encoding: %s", file_path, e)
+                    return None
+
+            if not content or not content.strip():
                 return None
+
+            # For Markdown & Obsidian notes: parse and format frontmatter properties
+            suffix = file_path.suffix.lower()
+            if suffix in (".md", ".markdown"):
+                content = self._enrich_markdown(content)
+
+            return content if content.strip() else None
 
         except Exception as e:
             logger.warning("Error reading text file '%s': %s", file_path, e)
             return None
+
+    @staticmethod
+    def _enrich_markdown(content: str) -> str:
+        """Enrich markdown content by ensuring frontmatter YAML properties and tags are exposed."""
+        stripped = content.strip()
+        if stripped.startswith("---"):
+            end_fm = stripped.find("\n---", 3)
+            if end_fm != -1:
+                frontmatter_text = stripped[3:end_fm].strip()
+                body_text = stripped[end_fm + 4:].strip()
+                return f"{frontmatter_text}\n\n{body_text}"
+        return content
 
 
 class PdfExtractor(BaseExtractor):
@@ -295,6 +320,164 @@ class ImageExtractor(BaseExtractor):
             return None
 
 
+class DocxExtractor(BaseExtractor):
+    """Extracts text content from Microsoft Word (.docx) documents."""
+
+    SUPPORTED_EXTENSIONS = {".docx"}
+
+    @property
+    def supported_extensions(self) -> set[str]:
+        return self.SUPPORTED_EXTENSIONS
+
+    def extract(self, file_path: Path) -> str | None:
+        """Extract all paragraph and table text from word/document.xml inside docx zip."""
+        try:
+            with zipfile.ZipFile(str(file_path), "r") as z:
+                if "word/document.xml" not in z.namelist():
+                    return None
+                xml_data = z.read("word/document.xml")
+
+            try:
+                root = ET.fromstring(xml_data)
+                texts: list[str] = []
+                for elem in root.iter():
+                    if elem.tag.endswith("}p"):
+                        p_texts = [n.text for n in elem.iter() if n.tag.endswith("}t") and n.text]
+                        if p_texts:
+                            texts.append("".join(p_texts))
+                if texts:
+                    return "\n\n".join(texts)
+                all_t = [e.text for e in root.iter() if e.tag.endswith("}t") and e.text and e.text.strip()]
+                return " ".join(all_t) if all_t else None
+            except ET.ParseError:
+                decoded = xml_data.decode("utf-8", errors="ignore")
+                matches = re.findall(r"<[^>]*:?t[^>]*>([^<]+)</[^>]*:?t>", decoded)
+                return " ".join(matches) if matches else None
+
+        except Exception as e:
+            logger.warning("Failed to extract DOCX text from '%s': %s", file_path, e)
+            return None
+
+
+class OdtExtractor(BaseExtractor):
+    """Extracts text content from OpenDocument documents (.odt, .ods, .odp)."""
+
+    SUPPORTED_EXTENSIONS = {".odt", ".ods", ".odp"}
+
+    @property
+    def supported_extensions(self) -> set[str]:
+        return self.SUPPORTED_EXTENSIONS
+
+    def extract(self, file_path: Path) -> str | None:
+        """Extract text from content.xml inside the OpenDocument zip archive."""
+        try:
+            with zipfile.ZipFile(str(file_path), "r") as z:
+                if "content.xml" not in z.namelist():
+                    return None
+                xml_data = z.read("content.xml")
+
+            try:
+                root = ET.fromstring(xml_data)
+                texts: list[str] = []
+                for elem in root.iter():
+                    if elem.tag.endswith(("}p", "}h")):
+                        p_texts = [n.text for n in elem.iter() if n.text and n.text.strip()]
+                        if p_texts:
+                            texts.append(" ".join(p_texts))
+                if texts:
+                    return "\n\n".join(texts)
+                all_t = [e.text for e in root.iter() if e.text and e.text.strip()]
+                return " ".join(all_t) if all_t else None
+            except ET.ParseError:
+                decoded = xml_data.decode("utf-8", errors="ignore")
+                matches = re.findall(r">([^<]+)<", decoded)
+                cleaned = [m.strip() for m in matches if m.strip()]
+                return " ".join(cleaned) if cleaned else None
+
+        except Exception as e:
+            logger.warning("Failed to extract ODT text from '%s': %s", file_path, e)
+            return None
+
+
+class PptxExtractor(BaseExtractor):
+    """Extracts text content from Microsoft PowerPoint (.pptx) presentations."""
+
+    SUPPORTED_EXTENSIONS = {".pptx"}
+
+    @property
+    def supported_extensions(self) -> set[str]:
+        return self.SUPPORTED_EXTENSIONS
+
+    def extract(self, file_path: Path) -> str | None:
+        """Extract text from all slides inside ppt/slides/slide*.xml."""
+        try:
+            with zipfile.ZipFile(str(file_path), "r") as z:
+                slide_names = [n for n in z.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")]
+                if not slide_names:
+                    return None
+
+                def _slide_num(name: str) -> int:
+                    m = re.search(r"slide(\d+)\.xml", name)
+                    return int(m.group(1)) if m else 9999
+
+                slide_names.sort(key=_slide_num)
+
+                slides_text: list[str] = []
+                for s_idx, s_name in enumerate(slide_names, start=1):
+                    xml_data = z.read(s_name)
+                    try:
+                        root = ET.fromstring(xml_data)
+                        t = [elem.text for elem in root.iter() if elem.tag.endswith("}t") and elem.text and elem.text.strip()]
+                    except Exception:
+                        decoded = xml_data.decode("utf-8", errors="ignore")
+                        t = re.findall(r"<[^>]*:?t[^>]*>([^<]+)</[^>]*:?t>", decoded)
+
+                    if t:
+                        slides_text.append(f"Slide {s_idx}: {' '.join(t)}")
+
+                return "\n\n".join(slides_text) if slides_text else None
+
+        except Exception as e:
+            logger.warning("Failed to extract PPTX text from '%s': %s", file_path, e)
+            return None
+
+
+class EpubExtractor(BaseExtractor):
+    """Extracts text content from EPUB electronic books (.epub)."""
+
+    SUPPORTED_EXTENSIONS = {".epub"}
+
+    @property
+    def supported_extensions(self) -> set[str]:
+        return self.SUPPORTED_EXTENSIONS
+
+    def extract(self, file_path: Path) -> str | None:
+        """Extract clean text from all HTML/XHTML chapters in the EPUB archive."""
+        try:
+            with zipfile.ZipFile(str(file_path), "r") as z:
+                html_files = [
+                    n for n in z.namelist()
+                    if n.lower().endswith((".xhtml", ".html", ".htm"))
+                ]
+                if not html_files:
+                    return None
+
+                chapters: list[str] = []
+                for h_name in sorted(html_files):
+                    raw_data = z.read(h_name).decode("utf-8", errors="ignore")
+                    no_script = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw_data, flags=re.DOTALL | re.IGNORECASE)
+                    clean_text = re.sub(r"<[^>]+>", " ", no_script)
+                    normalized = " ".join(clean_text.split())
+                    if len(normalized) > 20:
+                        chapters.append(normalized)
+
+                return "\n\n".join(chapters) if chapters else None
+
+        except Exception as e:
+            logger.warning("Failed to extract EPUB text from '%s': %s", file_path, e)
+            return None
+
+
 class FileExtractorRegistry:
     """Registry managing extractors mapped to file extensions."""
 
@@ -334,6 +517,10 @@ class FileExtractorRegistry:
 default_registry = FileExtractorRegistry()
 default_registry.register(TextExtractor())
 default_registry.register(PdfExtractor())
+default_registry.register(DocxExtractor())
+default_registry.register(OdtExtractor())
+default_registry.register(PptxExtractor())
+default_registry.register(EpubExtractor())
 default_registry.register(ImageExtractor())
 
 
