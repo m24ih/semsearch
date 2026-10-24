@@ -309,6 +309,39 @@ class SemanticRunner(ServiceInterface):
         self.embedder = embedder
         self._activation_token: Optional[str] = None
         self.indexing_mgr = IndexingManager(self.config, self.storage, self._ensure_embedder)
+        self.watcher: Optional[Any] = None
+
+        if getattr(self.config, "enable_live_watching", True):
+            self._start_watcher()
+
+    def _start_watcher(self) -> None:
+        """Start real-time filesystem watcher for configured watch directories."""
+        try:
+            from krunner_semantic.indexer import SemanticIndexer
+            from krunner_semantic.watcher import FileSystemWatcher
+
+            indexer = SemanticIndexer(
+                config=self.config,
+                storage=self.storage,
+                embedder=self._ensure_embedder(),
+            )
+            self.watcher = FileSystemWatcher(
+                indexer=indexer,
+                config=self.config,
+                debounce_seconds=getattr(self.config, "debounce_seconds", 3.0),
+            )
+            self.watcher.start()
+        except Exception as exc:
+            logger.warning("Could not start live filesystem watcher: %s", exc)
+
+    def stop(self) -> None:
+        """Stop background worker threads and filesystem watcher cleanly."""
+        if self.watcher:
+            try:
+                self.watcher.stop()
+            except Exception as exc:
+                logger.debug("Error stopping watcher: %s", exc)
+            self.watcher = None
 
     def _ensure_embedder(self) -> Optional[Any]:
         """Lazy-load the embedder if not already loaded."""
@@ -665,6 +698,14 @@ class SemanticRunner(ServiceInterface):
                 self.config.trigger_prefix,
                 self.config.require_prefix,
             )
+
+            # Update live filesystem watcher
+            if self.watcher:
+                self.watcher.stop()
+                self.watcher = None
+            if getattr(self.config, "enable_live_watching", True):
+                self._start_watcher()
+
             return True
         except Exception as exc:
             logger.error("Failed to reload configuration: %s", exc)
@@ -829,6 +870,7 @@ async def run_daemon(config: Config) -> None:
         await stop_event.wait()
     finally:
         logger.info("Shutting down KRunner Semantic Search daemon...")
+        runner.stop()
         storage.close()
         bus.disconnect()
 

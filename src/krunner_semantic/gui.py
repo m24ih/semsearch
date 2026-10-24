@@ -416,6 +416,9 @@ class SettingsDialog(QDialog):
 
         self.hidden_files_cb = QCheckBox("Index hidden files and directories (names starting with '.')")
         folder_layout.addWidget(self.hidden_files_cb)
+
+        self.live_watching_cb = QCheckBox("Real-time monitoring: automatically index modified files (watchdog)")
+        folder_layout.addWidget(self.live_watching_cb)
         layout.addWidget(folder_group)
 
         # Indexing Controls & Live Status Group
@@ -716,8 +719,9 @@ class SettingsDialog(QDialog):
             item.setIcon(QIcon.fromTheme("folder"))
             self.dir_list.addItem(item)
 
-        # Hidden files
+        # Hidden files and live watching
         self.hidden_files_cb.setChecked(self.config.index_hidden_files)
+        self.live_watching_cb.setChecked(getattr(self.config, "enable_live_watching", True))
 
         # Device
         self._saved_device = self.config.device
@@ -1168,6 +1172,7 @@ class SettingsDialog(QDialog):
         new_dirs = [Path(self.dir_list.item(i).text()) for i in range(self.dir_list.count())]
         self.config.watch_directories = new_dirs
         self.config.index_hidden_files = self.hidden_files_cb.isChecked()
+        self.config.enable_live_watching = self.live_watching_cb.isChecked()
         self.config.device = new_device
         self.config.model_path = Path(self.model_path_edit.text().strip())
         self.config.max_results = self.max_results_spin.value()

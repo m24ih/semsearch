@@ -11,6 +11,7 @@ depends=(
     'python>=3.10'
     'python-pyqt6'
     'python-pillow'
+    'python-watchdog'
     'plasma-workspace'
     'krunner'
     'cuda'

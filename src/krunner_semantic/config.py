@@ -136,6 +136,8 @@ class Config:
     max_threads: int = field(default_factory=lambda: max(1, (os.cpu_count() or 4) // 2))
     trigger_prefix: str = "sem:"
     require_prefix: bool = False
+    enable_live_watching: bool = True
+    debounce_seconds: float = 3.0
 
     @property
     def effective_device(self) -> str:
@@ -211,6 +213,12 @@ trigger_prefix = {json.dumps(config.trigger_prefix)}
 
 # Whether to require the trigger prefix to execute semantic search
 require_prefix = {"true" if config.require_prefix else "false"}
+
+# Whether to automatically watch directories for real-time changes
+enable_live_watching = {"true" if config.enable_live_watching else "false"}
+
+# Debounce duration in seconds before re-indexing modified files
+debounce_seconds = {config.debounce_seconds}
 """
 
 
@@ -281,6 +289,8 @@ def load_config(path: Optional[Path] = None) -> Config:
     max_threads = int(data.get("max_threads", max(1, (os.cpu_count() or 4) // 2)))
     trigger_prefix = str(data.get("trigger_prefix", "sem:"))
     require_prefix = bool(data.get("require_prefix", False))
+    enable_live_watching = bool(data.get("enable_live_watching", True))
+    debounce_seconds = float(data.get("debounce_seconds", 3.0))
 
     return Config(
         device=device,
@@ -295,4 +305,6 @@ def load_config(path: Optional[Path] = None) -> Config:
         max_threads=max_threads,
         trigger_prefix=trigger_prefix,
         require_prefix=require_prefix,
+        enable_live_watching=enable_live_watching,
+        debounce_seconds=debounce_seconds,
     )

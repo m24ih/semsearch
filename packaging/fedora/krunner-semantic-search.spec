@@ -21,6 +21,7 @@ BuildRequires:  desktop-file-utils
 Requires:       python3
 Requires:       python3-pyqt6
 Requires:       python3-pillow
+Requires:       python3-watchdog
 Requires:       plasma-workspace
 Requires:       kf6-krunner
 Requires:       python3-dbus-next
