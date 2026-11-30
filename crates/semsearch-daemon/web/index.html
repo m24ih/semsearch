@@ -407,9 +407,9 @@
               </div>
               <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                 <span class="text-outline uppercase text-[10px]">Add Preset:</span>
-                <button type="button" data-preset="(^|/)\.git(/|$)|(^|/)node_modules(/|$)|(^|/)target(/|$)" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Git &amp; Dev</button>
-                <button type="button" data-preset="(^|/)\.cache(/|$)|(^|/)__pycache__(/|$)|(^|/)\.venv(/|$)" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Cache &amp; Venv</button>
-                <button type="button" data-preset="\.iso$|\.tar\.gz$|\.img$" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Archives &amp; ISOs</button>
+                <button type="button" data-preset="(^|/)\.git(/|$);;(^|/)node_modules(/|$);;(^|/)target(/|$)" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Git &amp; Dev</button>
+                <button type="button" data-preset="(^|/)\.cache(/|$);;(^|/)__pycache__(/|$);;(^|/)\.venv(/|$)" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Cache &amp; Venv</button>
+                <button type="button" data-preset="\.iso$;;\.tar\.gz$;;\.img$" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Archives &amp; ISOs</button>
               </div>
             </div>
           </div>
@@ -577,7 +577,7 @@
         btn.addEventListener('click', () => {
           const exc = document.getElementById('excludePatternsInput');
           const existing = new Set(exc.value.split('\n').map(s => s.trim()).filter(Boolean));
-          for (const pat of btn.getAttribute('data-preset').split('|')) {
+          for (const pat of btn.getAttribute('data-preset').split(';;')) {
             existing.add(pat);
           }
           const arr = Array.from(existing);
