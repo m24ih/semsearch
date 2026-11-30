@@ -17,7 +17,9 @@ pub fn is_screenshot_path(path: &Path) -> bool {
 }
 
 pub fn extract_image(path: &Path, cfg: &Config) -> Result<ExtractedFile> {
-    let img = image::open(path)?;
+    let reader = image::ImageReader::open(path)?.with_guessed_format()?;
+    let detected_fmt = reader.format();
+    let img = reader.decode()?;
     let (w, h) = img.dimensions();
 
     std::fs::create_dir_all(cfg.thumbs_dir())?;
@@ -35,11 +37,17 @@ pub fn extract_image(path: &Path, cfg: &Config) -> Result<ExtractedFile> {
     let _ = thumb.to_rgb8().save(&thumb_path);
 
     // Prepare resized JPEG (max 1024px) for embedding if needed
-    let (embed_path, is_temp_embed) = if w > 1024 || h > 1024 || !matches!(
-        path.extension().and_then(|e| e.to_str()).map(|s| s.to_lowercase()).as_deref(),
-        Some("jpg" | "jpeg" | "png")
-    ) {
-        let resized = img.resize(1024, 1024, FilterType::Triangle);
+    let (embed_path, is_temp_embed) = if w > 1024
+        || h > 1024
+        || !matches!(
+            detected_fmt,
+            Some(image::ImageFormat::Jpeg | image::ImageFormat::Png)
+        ) {
+        let resized = if w > 1024 || h > 1024 {
+            img.resize(1024, 1024, FilterType::Triangle)
+        } else {
+            img
+        };
         let tmp_p = cfg.thumbs_dir().join(format!("{}_embed.jpg", &hash[..24]));
         resized.to_rgb8().save(&tmp_p)?;
         (tmp_p, true)
@@ -103,5 +111,27 @@ pub fn run_tesseract(path: &Path, langs: &str) -> Option<String> {
         None
     } else {
         Some(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_mismatched_extension_magic_bytes() {
+        let dir = tempdir().unwrap();
+        let fake_jpg = dir.path().join("mismatched.jpg");
+        let img = image::RgbImage::new(32, 32);
+        img.save_with_format(&fake_jpg, image::ImageFormat::Png).unwrap();
+
+        let mut cfg = Config::default();
+        cfg.cache_dir = dir.path().join("cache");
+        cfg.ocr_enabled = false;
+
+        let extracted = extract_image(&fake_jpg, &cfg).unwrap();
+        assert_eq!(extracted.kind, FileKind::Image);
+        assert!(!extracted.payloads.is_empty());
     }
 }
