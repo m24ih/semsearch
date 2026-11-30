@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 use zbus::{interface, zvariant::OwnedValue, Connection};
 
 #[derive(Parser)]
@@ -33,7 +33,7 @@ struct Args {
 
 #[derive(Clone)]
 struct AppState {
-    config: Config,
+    config: Arc<RwLock<Config>>,
     storage: Arc<Storage>,
     searcher: Arc<Searcher>,
     sidecar: SidecarClient,
@@ -76,7 +76,29 @@ struct StatusResp {
 }
 
 async fn root_handler() -> Html<&'static str> {
-    Html(DASHBOARD_HTML)
+    Html(include_str!("../web/index.html"))
+}
+
+async fn get_config_handler(State(state): State<AppState>) -> Json<Config> {
+    let cfg = state.config.read().await.clone();
+    Json(cfg)
+}
+
+async fn put_config_handler(
+    State(state): State<AppState>,
+    Json(new_cfg): Json<Config>,
+) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+    if new_cfg.port == 0 || new_cfg.pdf_max_pages == 0 || new_cfg.video_frame_interval_secs == 0 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "port, pdf_max_pages, and video_frame_interval_secs must be >= 1".to_string(),
+        ));
+    }
+    new_cfg
+        .save()
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    *state.config.write().await = new_cfg;
+    Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 const DASHBOARD_HTML: &str = r#"<!doctype html>
@@ -199,10 +221,11 @@ async fn status_handler(State(state): State<AppState>) -> Result<Json<StatusResp
         .storage
         .stats()
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let cfg = state.config.read().await;
     Ok(Json(StatusResp {
         stats,
-        port: state.config.port,
-        device: state.config.device.clone(),
+        port: cfg.port,
+        device: cfg.device.clone(),
     }))
 }
 
@@ -247,12 +270,13 @@ async fn index_handler(
     State(state): State<AppState>,
     Json(req): Json<IndexReq>,
 ) -> impl IntoResponse {
-    let roots = req.paths.unwrap_or_else(|| state.config.watch_dirs.clone());
+    let cfg = state.config.read().await.clone();
+    let roots = req.paths.unwrap_or_else(|| cfg.watch_dirs.clone());
     let force = req.force.unwrap_or(false);
 
     tokio::spawn(async move {
         let _guard = state.index_lock.lock().await;
-        let indexer = Indexer::new(state.config.clone(), state.storage.clone(), state.sidecar.clone());
+        let indexer = Indexer::new(cfg, state.storage.clone(), state.sidecar.clone());
         match indexer.index_roots(&roots, force).await {
             Ok(stats) => {
                 state.searcher.invalidate();
@@ -450,7 +474,7 @@ async fn main() -> Result<()> {
     let sidecar = SidecarClient::new(cfg.clone());
 
     let state = AppState {
-        config: cfg.clone(),
+        config: Arc::new(RwLock::new(cfg.clone())),
         storage,
         searcher: searcher.clone(),
         sidecar: sidecar.clone(),
@@ -504,6 +528,7 @@ async fn main() -> Result<()> {
         .route("/search", get(search_handler))
         .route("/index", post(index_handler))
         .route("/open", post(open_handler))
+        .route("/api/config", get(get_config_handler).put(put_config_handler))
         .with_state(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], cfg.port));
