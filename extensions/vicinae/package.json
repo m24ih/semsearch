@@ -1,34 +1,50 @@
 {
-  "name": "krunner-semantic-search",
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "semsearch",
   "title": "SemSearch",
-  "description": "Fast, local, AI-powered semantic file and document search powered by EmbeddingGemma 2",
-  "icon": "command-icon.png",
-  "author": "melih",
+  "description": "100% local multimodal semantic search across photos, videos, audio, PDFs, screenshots (OCR), and Obsidian notes via semsearch",
   "categories": [
     "Productivity",
     "System"
   ],
   "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "author": "m24ih",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
   "commands": [
     {
-      "name": "index",
+      "name": "search",
       "title": "Semantic Search",
-      "subtitle": "Search files, images, videos & Obsidian",
-      "description": "Search local documents and files using semantic vector embeddings",
+      "subtitle": "SemSearch",
+      "description": "Search local files, media, OCR screenshots, and Obsidian notes by meaning",
       "mode": "view"
     }
   ],
+  "preferences": [
+    {
+      "name": "daemonUrl",
+      "type": "textfield",
+      "title": "Daemon URL",
+      "description": "Local HTTP endpoint of semsearch-daemon",
+      "default": "http://127.0.0.1:47821",
+      "required": false
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
   "dependencies": {
-    "@raycast/api": "^1.88.0"
+    "@vicinae/api": "^0.31.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@types/react": "^19.3.0",
-    "esbuild": "^0.24.0",
-    "typescript": "^5.6.0"
-  },
-  "scripts": {
-    "build": "esbuild src/index.tsx --bundle --platform=node --target=node18 --outfile=index.js --external:@raycast/api --external:react --external:react/jsx-runtime",
-    "dev": "npm run build -- --watch"
+    "@types/react": "^19.0.0",
+    "typescript": "^5.8.0"
   }
 }

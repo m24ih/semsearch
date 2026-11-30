@@ -7,6 +7,10 @@ export type FileKind =
   | "document"
   | "code";
 
+export interface Preferences {
+  daemonUrl?: string;
+}
+
 export interface SearchHit {
   file_id: number;
   segment_id: number;

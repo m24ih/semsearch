@@ -6,14 +6,17 @@ import { promisify } from "util";
 import { FileKind, SearchHit, SearchResponse } from "./types";
 
 const execFileAsync = promisify(execFile);
-const DAEMON_URL = process.env.SEMSEARCH_URL || "http://127.0.0.1:47821";
+
+export function normalizeDaemonUrl(raw?: string): string {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  return trimmed || "http://127.0.0.1:47821";
+}
 
 function resolveCliBinary(): string {
   const homeDir = os.homedir();
   const candidates = [
     path.join(homeDir, ".local", "bin", "semsearch"),
     path.resolve(__dirname, "..", "..", "target", "release", "semsearch"),
-    path.resolve(__dirname, "..", "..", "target", "debug", "semsearch"),
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) {
@@ -26,16 +29,18 @@ function resolveCliBinary(): string {
 export async function searchSemantic(
   query: string,
   kind: FileKind | "all" = "all",
-  limit = 30
+  limit = 30,
+  daemonUrl?: string
 ): Promise<SearchResponse> {
   const trimmed = query.trim();
   if (!trimmed) {
     return { query: "", results: [], strong_count: 0, weak_count: 0, took_ms: 0 };
   }
 
-  // 1. Fast path: HTTP daemon
+  const baseUrl = normalizeDaemonUrl(daemonUrl);
+
   try {
-    const url = `${DAEMON_URL}/search?q=${encodeURIComponent(trimmed)}&kind=${encodeURIComponent(kind)}&limit=${limit}`;
+    const url = `${baseUrl}/search?q=${encodeURIComponent(trimmed)}&kind=${encodeURIComponent(kind)}&limit=${limit}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     const resp = await fetch(url, { signal: controller.signal });
@@ -44,10 +49,9 @@ export async function searchSemantic(
       return (await resp.json()) as SearchResponse;
     }
   } catch {
-    // Daemon offline; fall back to CLI
+    // Daemon offline; fall back to local CLI
   }
 
-  // 2. Fallback: semsearch CLI
   const bin = resolveCliBinary();
   const { stdout } = await execFileAsync(
     bin,
@@ -57,11 +61,12 @@ export async function searchSemantic(
   return JSON.parse(stdout.trim()) as SearchResponse;
 }
 
-export async function openSearchHit(hit: SearchHit): Promise<void> {
+export async function openSearchHit(hit: SearchHit, daemonUrl?: string): Promise<void> {
+  const baseUrl = normalizeDaemonUrl(daemonUrl);
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
-    const resp = await fetch(`${DAEMON_URL}/open`, {
+    const resp = await fetch(`${baseUrl}/open`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -78,7 +83,7 @@ export async function openSearchHit(hit: SearchHit): Promise<void> {
       return;
     }
   } catch {
-    // Fallback to CLI open
+    // Fall back to CLI open
   }
 
   const bin = resolveCliBinary();

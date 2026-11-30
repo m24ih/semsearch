@@ -1,14 +1,22 @@
-import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  getPreferenceValues,
+  Icon,
+  List,
+  showToast,
+  Toast,
+} from "@vicinae/api";
 import * as fs from "fs";
 import * as path from "path";
 import { useEffect, useRef, useState } from "react";
 import { openSearchHit, searchSemantic } from "./client";
-import { FileKind, SearchHit } from "./types";
+import { FileKind, Preferences, SearchHit } from "./types";
 
 function getKindIcon(kind: FileKind): Icon {
   switch (kind) {
     case "obsidian":
-      return Icon.Document;
+      return Icon.BlankDocument;
     case "image":
       return Icon.Image;
     case "video":
@@ -20,7 +28,7 @@ function getKindIcon(kind: FileKind): Icon {
     case "code":
       return Icon.Code;
     default:
-      return Icon.TextDocument;
+      return Icon.BlankDocument;
   }
 }
 
@@ -55,8 +63,11 @@ function buildDetailMarkdown(hit: SearchHit): string {
   if (loc) {
     parts.push(`**Location:** ${loc}`);
   }
+  if (hit.cosine != null) {
+    parts.push(`**Cosine:** ${Math.round(Math.max(0, Math.min(1, hit.cosine)) * 100)}%`);
+  }
   if (hit.z_score != null) {
-    parts.push(`**Match:** z=${hit.z_score.toFixed(2)} (score ${hit.score.toFixed(3)})`);
+    parts.push(`**Z-Score:** ${hit.z_score.toFixed(2)}`);
   }
   parts.push("---");
   parts.push(hit.excerpt ? hit.excerpt : "_No text excerpt._");
@@ -65,12 +76,14 @@ function buildDetailMarkdown(hit: SearchHit): string {
 }
 
 export default function Command() {
+  const { daemonUrl } = getPreferenceValues<Preferences>();
   const [searchText, setSearchText] = useState("");
   const [kindFilter, setKindFilter] = useState<FileKind | "all">("all");
   const [results, setResults] = useState<SearchHit[]>([]);
   const [tookMs, setTookMs] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(false);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const trimmed = searchText.trim();
@@ -79,6 +92,7 @@ export default function Command() {
     }
     if (!trimmed) {
       setResults([]);
+      setBackendError(null);
       setIsLoading(false);
       return;
     }
@@ -86,14 +100,17 @@ export default function Command() {
     setIsLoading(true);
     timerRef.current = setTimeout(async () => {
       try {
-        const resp = await searchSemantic(trimmed, kindFilter, 30);
+        const resp = await searchSemantic(trimmed, kindFilter, 30, daemonUrl);
         setResults(resp.results);
         setTookMs(resp.took_ms);
-      } catch (err: any) {
+        setBackendError(null);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setBackendError(msg);
         showToast({
           style: Toast.Style.Failure,
-          title: "Semantic search failed",
-          message: err?.message || String(err),
+          title: "SemSearch daemon unreachable",
+          message: "Start semsearch-daemon or install semsearch CLI.",
         });
       } finally {
         setIsLoading(false);
@@ -105,7 +122,7 @@ export default function Command() {
         clearTimeout(timerRef.current);
       }
     };
-  }, [searchText, kindFilter]);
+  }, [searchText, kindFilter, daemonUrl]);
 
   const strongHits = results.filter((r) => r.strong);
   const weakHits = results.filter((r) => !r.strong);
@@ -116,8 +133,12 @@ export default function Command() {
     if (badge) {
       accessories.push({ text: badge });
     }
+    const pct =
+      hit.cosine != null
+        ? Math.round(Math.max(0, Math.min(1, hit.cosine)) * 100)
+        : Math.round(Math.max(0, Math.min(1, hit.score)) * 100);
     accessories.push({
-      text: `${Math.round(Math.min(1, Math.max(0, hit.score)) * 100)}%`,
+      text: `${pct}%`,
       tooltip: hit.z_score != null ? `z-score: ${hit.z_score.toFixed(2)}` : undefined,
     });
 
@@ -154,9 +175,13 @@ export default function Command() {
                 icon={Icon.ArrowRight}
                 onAction={async () => {
                   try {
-                    await openSearchHit(hit);
-                  } catch (e: any) {
-                    showToast({ style: Toast.Style.Failure, title: "Open failed", message: String(e) });
+                    await openSearchHit(hit, daemonUrl);
+                  } catch (e: unknown) {
+                    showToast({
+                      style: Toast.Style.Failure,
+                      title: "Open failed",
+                      message: e instanceof Error ? e.message : String(e),
+                    });
                   }
                 }}
               />
@@ -199,12 +224,20 @@ export default function Command() {
     >
       {results.length === 0 ? (
         <List.EmptyView
-          icon={Icon.MagnifyingGlass}
-          title={searchText.trim() ? "No multimodal matches found" : "Local Semantic Search (v2)"}
+          icon={backendError ? Icon.Exclamationmark : Icon.MagnifyingGlass}
+          title={
+            backendError
+              ? "SemSearch daemon not running"
+              : searchText.trim()
+                ? "No multimodal matches found"
+                : "SemSearch (Local Multimodal Search)"
+          }
           description={
-            searchText.trim()
-              ? "Try different words or switch the category filter."
-              : "100% local EmbeddingGemma 2 search across images, videos, audio, PDFs, screenshots (OCR) & Obsidian."
+            backendError
+              ? "Start semsearch-daemon (`systemctl --user start semsearch-daemon.service`) or ensure `semsearch` is in PATH."
+              : searchText.trim()
+                ? "Try different words or switch the category filter."
+                : "100% local EmbeddingGemma 2 search across images, videos, audio, PDFs, screenshots (OCR) & Obsidian."
           }
         />
       ) : (

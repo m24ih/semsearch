@@ -1,9 +1,0 @@
-{
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "krunner-semantic-search",
-  "description": "Fast, local, AI-powered semantic file and document search powered by EmbeddingGemma 2",
-  "author": {
-    "name": "melih"
-  },
-  "license": "MIT"
-}
