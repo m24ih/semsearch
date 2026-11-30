@@ -1,783 +1,747 @@
 <!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>semsearch v2 — Local Multimodal Search</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      accent-color: #4cd7f6;
+    }
+    @layer base {
+      html, body { margin: 0; padding: 0; }
+      body { overscroll-behavior: none; }
+    }
+    @supports not (accent-color: auto) {
+      input[type="range"] { -webkit-appearance: none; appearance: none; background: #2d3449; height: 6px; border-radius: 4px; }
+      input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #4cd7f6; cursor: pointer; }
+    }
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "on-primary-container": "#00424f",
+            "primary-fixed-dim": "#4cd7f6",
+            "surface-container": "#171f33",
+            "surface-container-low": "#131b2e",
+            "primary-container": "#06b6d4",
+            "outline": "#869397",
+            "tertiary-fixed-dim": "#4edea3",
+            "background": "#0b1326",
+            "secondary": "#c0c1ff",
+            "tertiary": "#4edea3",
+            "surface": "#0b1326",
+            "surface-container-lowest": "#060e20",
+            "primary-fixed": "#acedff",
+            "surface-container-highest": "#2d3449",
+            "on-surface": "#dae2fd",
+            "surface-container-high": "#222a3d",
+            "on-surface-variant": "#bcc9cd",
+            "surface-bright": "#31394d",
+            "on-primary": "#003640",
+            "outline-variant": "#3d494c",
+            "error": "#ffb4ab",
+            "primary": "#4cd7f6"
+          },
+          fontFamily: {
+            sans: ["Inter", "system-ui", "sans-serif"],
+            mono: ["JetBrains Mono", "monospace"]
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-surface-container-lowest font-sans text-on-surface antialiased selection:bg-primary-container selection:text-on-primary-container">
 
-<html class="dark" lang="en"><head><meta charset="utf-8"/><meta name="color-scheme" content="dark"/><style>:root{color-scheme:dark;accent-color:#4cd7f6;}@supports not (accent-color:auto){input[type="range"]{-webkit-appearance:none;appearance:none;background:#2d3449;height:6px;border-radius:4px;}input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#4cd7f6;cursor:pointer;}}</style><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"on-primary-container":"#00424f","primary-fixed-dim":"#4cd7f6","on-background":"#dae2fd","on-tertiary-container":"#00452e","tertiary-container":"#1bbd85","surface-container":"#171f33","on-primary-fixed-variant":"#004e5c","inverse-surface":"#dae2fd","surface-container-low":"#131b2e","primary-container":"#06b6d4","secondary-container":"#3131c0","outline":"#869397","tertiary-fixed-dim":"#4edea3","background":"#0b1326","on-tertiary":"#003824","secondary":"#c0c1ff","tertiary":"#4edea3","surface":"#0b1326","tertiary-fixed":"#6ffbbe","surface-container-lowest":"#060e20","on-primary-fixed":"#001f26","primary-fixed":"#acedff","surface-container-highest":"#2d3449","on-error":"#690005","on-surface":"#dae2fd","on-secondary":"#1000a9","on-tertiary-fixed-variant":"#005236","on-tertiary-fixed":"#002113","inverse-primary":"#00687a","secondary-fixed":"#e1e0ff","error":"#ffb4ab","surface-tint":"#4cd7f6","on-secondary-container":"#b0b2ff","surface-container-high":"#222a3d","on-secondary-fixed":"#07006c","on-surface-variant":"#bcc9cd","secondary-fixed-dim":"#c0c1ff","on-error-container":"#ffdad6","surface-bright":"#31394d","surface-dim":"#0b1326","surface-variant":"#2d3449","inverse-on-surface":"#283044","on-primary":"#003640","outline-variant":"#3d494c","error-container":"#93000a","on-secondary-fixed-variant":"#2f2ebe","primary":"#4cd7f6"},borderRadius:{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},spacing:{"space-xs":"0.25rem","space-lg":"1.25rem","space-md":"0.75rem","margin":"1.25rem","gutter":"1rem","space-xl":"2rem","space-sm":"0.5rem","margin-lg":"2rem","gutter-lg":"1.5rem"},fontFamily:{"label-sm":["JetBrains Mono"],"body-sm":["Inter"],"code-sm":["JetBrains Mono"],"body-md":["Inter"],"code-md":["JetBrains Mono"],"headline-xl":["Inter"],"headline-lg":["Inter"],"headline-lg-mobile":["Inter"],"body-lg":["Inter"],"headline-sm":["Inter"],"label-md":["JetBrains Mono"],"headline-md":["Inter"],"code-lg":["JetBrains Mono"],"headline-xl-mobile":["Inter"]},fontSize:{"label-sm":["10px",{"lineHeight":"14px","letterSpacing":"0.06em","fontWeight":"600"}],"body-sm":["12px",{"lineHeight":"18px","fontWeight":"400"}],"code-sm":["11px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"400"}],"body-md":["14px",{"lineHeight":"20px","fontWeight":"400"}],"code-md":["13px",{"lineHeight":"18px","fontWeight":"400"}],"headline-xl":["36px",{"lineHeight":"44px","letterSpacing":"-0.03em","fontWeight":"700"}],"headline-lg":["28px",{"lineHeight":"36px","letterSpacing":"-0.025em","fontWeight":"600"}],"headline-lg-mobile":["22px",{"lineHeight":"28px","letterSpacing":"-0.02em","fontWeight":"600"}],"body-lg":["16px",{"lineHeight":"24px","fontWeight":"400"}],"headline-sm":["16px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"600"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.04em","fontWeight":"600"}],"headline-md":["20px",{"lineHeight":"28px","letterSpacing":"-0.015em","fontWeight":"600"}],"code-lg":["14px",{"lineHeight":"20px","fontWeight":"500"}],"headline-xl-mobile":["26px",{"lineHeight":"34px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}}</script></head><body class="bg-surface-container-lowest font-body-md text-on-surface antialiased selection:bg-primary-container selection:text-on-primary-container"><aside class="fixed left-0 top-0 h-full w-[260px] bg-surface-container-lowest border-r border-outline-variant/40 z-50 flex flex-col justify-between select-none"><div class="flex flex-col"><div class="p-space-lg border-b border-outline-variant/30"><div class="flex items-center justify-between mb-space-xs"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded bg-primary-container/20 border border-primary/40 flex items-center justify-center text-primary"><span class="material-symbols-outlined text-[18px]">terminal</span></div><span class="font-headline-sm text-headline-sm tracking-tight text-on-surface font-semibold">semsearch <span class="text-primary">v2</span></span></div><span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-primary-container/30 border border-primary/40 text-primary-fixed tracking-wider">v2.4.1</span></div><div class="font-code-sm text-code-sm text-on-surface-variant truncate">Local EmbeddingGemma 2 Engine</div><div class="flex items-center gap-2 mt-space-sm font-label-sm text-label-sm text-on-surface-variant bg-surface-container-low px-2 py-1 rounded border border-outline-variant/30"><span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary"></span></span><span class="text-tertiary font-medium">ACTIVE</span><span class="text-outline">|</span><span>PID 41920</span></div></div><div class="px-space-md pt-space-md"><div class="font-label-sm text-label-sm uppercase tracking-widest text-outline px-space-sm mb-space-xs">Navigation</div><nav class="flex flex-col gap-1" data-active-classes="bg-surface-container-high text-primary border-l-2 border-primary shadow-[inset_0_0_12px_rgba(6,182,212,0.12)] font-medium"><a class="group flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all font-body-sm text-body-sm" data-path="search-overview" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">search_spark</span><span>Search &amp; Overview</span></div></a><a class="group flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all font-body-sm text-body-sm" data-path="watched-folders" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">folder_copy</span><span>Watched Folders</span></div><span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant group-hover:text-on-surface border border-outline-variant/30">4 paths</span></a><a class="group flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all font-body-sm text-body-sm" data-path="ai-ocr-engine" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">memory</span><span>AI &amp; OCR Engine</span></div><span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-primary-fixed-dim border border-primary/30">Vulkan1</span></a><a class="group flex items-center justify-between px-space-md py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all font-body-sm text-body-sm" data-path="exclusions-limits" href="#"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">shield</span><span>Exclusions &amp; Limits</span></div></a></nav></div></div><div class="p-space-md m-space-md rounded bg-surface-container-low border border-outline-variant/40"><div class="flex items-center justify-between mb-space-xs"><span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Hardware Telemetry</span><button class="text-on-surface-variant hover:text-primary transition-colors flex items-center" title="Restart Daemon"><span class="material-symbols-outlined text-[16px]">restart_alt</span></button></div><div class="space-y-1.5 mb-space-sm"><div class="flex justify-between items-center font-code-sm text-code-sm"><span class="text-on-surface-variant">VRAM</span><span class="text-on-surface font-medium">3.4 / 12 GB</span></div><div class="w-full bg-surface-container-highest h-1 rounded overflow-hidden"><div class="bg-primary h-full w-[28%]"></div></div><div class="text-on-surface-variant font-code-sm text-code-sm truncate" title="EmbeddingGemma 2 27B-IT (4-bit INT)">EmbeddingGemma 2 27B-IT</div><div class="flex justify-between items-center font-label-sm text-label-sm text-outline"><span class="text-tertiary-fixed-dim">4-bit INT</span><span>127.0.0.1:8084</span></div></div><div class="pt-space-xs border-t border-outline-variant/30 flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant">Worker</span><span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>SYNCED</span></div></div></aside><div class="pl-[260px]"><header class="fixed top-0 left-[260px] right-0 h-14 bg-surface-container-lowest/80 backdrop-blur-md border-b border-outline-variant/30 z-40 flex items-center justify-between px-gutter-lg"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-code-sm text-code-sm text-on-surface-variant"><span class="material-symbols-outlined text-[16px] text-outline">terminal</span><span>semsearch</span><span class="text-outline-variant">/</span><span class="text-on-surface">node-01</span></div><div class="h-4 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-xs font-label-sm text-label-sm text-on-surface-variant"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span><span>Ready</span><span class="text-outline">(0 queue)</span></div><div class="h-4 w-px bg-outline-variant/40"></div><div class="font-code-sm text-code-sm text-on-surface-variant">RAM: <span class="text-on-surface font-medium">4.8 GB</span></div></div><div class="flex items-center gap-space-md"><button class="inline-flex items-center gap-space-sm px-space-md py-1.5 rounded bg-primary/10 border border-primary/50 text-primary hover:bg-primary/20 hover:text-primary-fixed transition-colors font-label-sm text-label-sm"><span class="material-symbols-outlined text-[16px]">play_arrow</span><span>Start Indexing</span><kbd class="px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant border border-outline-variant/40 font-code-sm text-[10px]">Ctrl+Shift+I</kbd></button><div class="h-4 w-px bg-outline-variant/40"></div><div class="flex items-center gap-1"><button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Terminal Stream"><span class="material-symbols-outlined text-[18px]">terminal</span></button><button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Documentation"><span class="material-symbols-outlined text-[18px]">help_outline</span></button><button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Telemetry Graphs"><span class="material-symbols-outlined text-[18px]">monitoring</span></button></div><div class="h-4 w-px bg-outline-variant/40"></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-14 min-h-screen bg-surface-container-lowest bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px]"><div class="flex flex-col w-full">
-<div class="p-gutter-lg space-y-gutter-lg max-w-[1720px] mx-auto w-full">
-<!-- KPI & Telemetry Section -->
-<section class="space-y-space-md">
-<div class="flex flex-wrap items-center justify-between gap-space-md">
-<div class="flex items-center gap-space-md">
-<div class="flex items-center gap-space-xs font-label-sm text-label-sm text-outline uppercase tracking-widest">
-<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
-<span>Local Cluster</span>
-<span class="text-outline-variant">/</span>
-<span class="text-on-surface">Topology: NVMe Standalone</span>
-</div>
-<span class="font-code-sm text-code-sm px-2 py-0.5 rounded bg-surface-container-high text-tertiary-fixed-dim">Faiss HNSW (M=32, ef=128)</span>
-</div>
-<div class="flex items-center gap-space-sm">
-<button class="inline-flex items-center gap-space-xs px-space-md py-1.5 rounded bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors font-label-sm text-label-sm shadow-sm" id="forceRescanBtn">
-<span class="material-symbols-outlined text-[16px] text-outline">history</span>
-<span>Force Rescan</span>
-</button>
-<button class="inline-flex items-center gap-space-sm px-space-lg py-1.5 rounded bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim transition-all font-label-sm text-label-sm shadow-md font-semibold" id="startIndexingBtn">
-<span class="material-symbols-outlined text-[16px] transition-transform" id="syncIcon">sync</span>
-<span>Start Indexing</span>
-<kbd class="px-1.5 py-0.2 rounded bg-on-primary-container/20 text-on-primary-container font-code-sm text-[10px]">Ctrl+R</kbd>
-</button>
-</div>
-</div>
-<!-- 5-Card High Density KPI Grid -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-space-md">
-<!-- Card 1 -->
-<div class="p-space-md rounded bg-surface-container-low shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-outline">
-<span class="font-label-sm text-label-sm uppercase tracking-wider">Indexed Files</span>
-<span class="material-symbols-outlined text-primary text-[18px]">folder_special</span>
-</div>
-<div class="my-space-xs">
-<div class="font-headline-lg text-headline-lg text-on-surface tracking-tight font-bold"><span id="kpiFiles">0</span></div>
-<div class="flex items-center gap-1 font-code-sm text-code-sm text-tertiary">
-<span class="material-symbols-outlined text-[14px]">arrow_upward</span>
-<span>+1,420 today</span>
-</div>
-</div>
-<!-- Sparkline representation -->
-<div class="w-full pt-1">
-<svg class="w-full h-5 text-primary" fill="none" viewbox="0 0 120 20">
-<path d="M0 16 L20 14 L40 17 L60 9 L80 11 L100 4 L120 2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"></path>
-<path d="M0 16 L20 14 L40 17 L60 9 L80 11 L100 4 L120 2 L120 20 L0 20 Z" fill="currentColor" fill-opacity="0.08"></path>
-</svg>
-</div>
-</div>
-<!-- Card 2 -->
-<div class="p-space-md rounded bg-surface-container-low shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-outline">
-<span class="font-label-sm text-label-sm uppercase tracking-wider">Vector Segments</span>
-<span class="material-symbols-outlined text-secondary text-[18px]">hub</span>
-</div>
-<div class="my-space-xs">
-<div class="font-headline-lg text-headline-lg text-on-surface tracking-tight font-bold"><span id="kpiSegments">0</span></div>
-<div class="font-code-sm text-code-sm text-on-surface-variant truncate">EmbeddingGemma 2 (256-d)</div>
-</div>
-<div class="flex items-center justify-between font-label-sm text-label-sm pt-space-xs text-outline">
-<span>Dim: 256-fp16</span>
-<span class="text-secondary-fixed">CosDist</span>
-</div>
-</div>
-<!-- Card 3 -->
-<div class="p-space-md rounded bg-surface-container-low shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-outline">
-<span class="font-label-sm text-label-sm uppercase tracking-wider">Index Errors</span>
-<span class="material-symbols-outlined text-error text-[18px]">warning</span>
-</div>
-<div class="my-space-xs">
-<div class="flex items-baseline gap-space-sm">
-<span class="font-headline-lg text-headline-lg text-on-surface tracking-tight font-bold">14</span>
-<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-error/15 text-error font-semibold">Unreadable</span>
-</div>
-<div class="font-code-sm text-code-sm text-on-surface-variant">Permissions &amp; Corrupted</div>
-</div>
-<button class="flex items-center justify-between w-full font-label-sm text-label-sm text-primary hover:text-primary-fixed transition-colors pt-space-xs">
-<span>Inspect error log</span>
-<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
-</button>
-</div>
-<!-- Card 4 -->
-<div class="p-space-md rounded bg-surface-container-low shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-outline">
-<span class="font-label-sm text-label-sm uppercase tracking-wider">Vector DB Storage</span>
-<span class="material-symbols-outlined text-primary-fixed-dim text-[18px]">database</span>
-</div>
-<div class="my-space-xs">
-<div class="font-headline-lg text-headline-lg text-on-surface tracking-tight font-bold">4.18 GB</div>
-<div class="font-code-sm text-code-sm text-on-surface-variant truncate">LMDB + SQLite on /nvme/data</div>
-</div>
-<div class="w-full bg-surface-container-highest h-1 rounded overflow-hidden">
-<div class="bg-primary h-full w-[35%]"></div>
-</div>
-</div>
-<!-- Card 5 -->
-<div class="p-space-md rounded bg-surface-container-low shadow-sm flex flex-col justify-between">
-<div class="flex items-center justify-between text-outline">
-<span class="font-label-sm text-label-sm uppercase tracking-wider">Accelerator</span>
-<span class="material-symbols-outlined text-tertiary text-[18px]">developer_board</span>
-</div>
-<div class="my-space-xs">
-<div class="font-headline-sm text-headline-sm text-on-surface font-semibold truncate">Vulkan1 RX 7900</div>
-<div class="flex items-center gap-space-sm font-code-sm text-code-sm mt-0.5">
-<span class="text-tertiary">47°C</span>
-<span class="text-outline">|</span>
-<span class="text-on-surface">18% Util</span>
-</div>
-</div>
-<div class="flex items-center justify-between font-label-sm text-label-sm text-outline pt-space-xs">
-<span class="text-tertiary flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>Online</span>
-<span>Vulkan 1.3.275</span>
-</div>
-</div>
-</div>
-</section>
-<!-- Semantic Search Playground & Explorer -->
-<section class="space-y-space-md">
-<!-- Omnibar Card -->
-<div class="p-space-lg rounded bg-surface-container shadow-xl">
-<div class="space-y-space-md">
-<!-- Main Search Input -->
-<div class="relative flex items-center">
-<span class="material-symbols-outlined absolute left-space-md text-primary text-[22px]">search_spark</span>
-<input class="w-full pl-12 pr-28 py-space-md rounded bg-surface-container-lowest font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary shadow-inner" id="semanticQueryInput" placeholder="Query in natural language, code logic, or image descriptions..." type="text" value="docker compose setup with postgres and redis connection pool"/>
-<div class="absolute right-space-md flex items-center gap-1.5 text-outline">
-<kbd class="px-1.5 py-0.5 rounded bg-surface-container-high font-code-sm text-[10px] text-on-surface-variant shadow-sm">↵ Enter</kbd>
-<kbd class="px-1.5 py-0.5 rounded bg-surface-container-high font-code-sm text-[10px] text-on-surface-variant shadow-sm">Esc</kbd>
-</div>
-</div>
-<!-- Controls & Filters Row -->
-<div class="flex flex-wrap items-center justify-between gap-space-md pt-space-xs">
-<!-- Filter Pills -->
-<div class="flex flex-wrap items-center gap-space-xs font-label-sm text-label-sm">
-<button class="px-space-md py-1 rounded bg-primary-container text-on-primary-container font-semibold transition-colors">All Files</button>
-<button class="px-space-md py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-bright transition-colors">Documents [PDF, DOCX]</button>
-<button class="px-space-md py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-bright transition-colors">Source Code [Py, Rust, C++]</button>
-<button class="px-space-md py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-bright transition-colors">Images &amp; OCR</button>
-<button class="px-space-md py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-bright transition-colors">Media Streams</button>
-<button class="px-space-md py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-bright transition-colors">Spreadsheets</button>
-</div>
-<!-- Similarity Slider & Top-K Controls -->
-<div class="flex items-center gap-space-lg font-code-sm text-code-sm">
-<div class="flex items-center gap-space-sm">
-<span class="text-outline font-label-sm text-label-sm uppercase">Sim Threshold</span>
-<input class="w-24 accent-primary cursor-pointer" id="simThresholdRange" max="100" min="65" type="range" value="82"/>
-<span class="text-primary font-medium w-9" id="simThresholdVal">0.82</span>
-</div>
-<div class="h-4 w-px bg-outline-variant/40"></div>
-<div class="flex items-center gap-space-xs">
-<span class="text-outline font-label-sm text-label-sm uppercase">Top-K</span>
-<span class="px-2 py-0.5 rounded bg-surface-container-high text-on-surface font-semibold">20</span>
-</div>
-</div>
-</div>
-</div>
-</div>
-<!-- Search Results Previews Grid -->
-<div id="searchResultsContainer" class="space-y-space-sm">
-<div class="flex items-center justify-between font-label-sm text-label-sm text-outline px-space-xs">
-<span>Results: 3 matches returned in <span class="text-tertiary">14.2 ms</span> (EmbeddingGemma 2)</span>
-<span class="uppercase tracking-wider">Ranked by Cosine Proximity</span>
-</div>
-<!-- Result Card 1 (Code YAML) -->
-<div class="group p-space-md rounded bg-surface-container-low hover:bg-surface-container transition-all shadow-sm space-y-space-sm">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-sm min-w-0">
-<span class="material-symbols-outlined text-primary text-[20px]">code_blocks</span>
-<span class="font-code-sm text-code-sm text-on-surface font-semibold truncate">~/dev/infra/k8s-cluster/helm-values.yaml</span>
-<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">YAML</span>
-<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">2 chunks</span>
-</div>
-<div class="flex items-center gap-space-sm">
-<span class="font-code-sm text-code-sm px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold">0.942 Similarity</span>
-<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Copy Path"><span class="material-symbols-outlined text-[16px]">content_copy</span></button>
-<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Open in VS Code"><span class="material-symbols-outlined text-[16px]">open_in_new</span></button>
-</div>
-</div>
-<div class="p-space-sm rounded bg-surface-container-lowest font-code-sm text-code-sm text-on-surface-variant overflow-x-auto">
-<span class="text-outline"># Matched tensor chunk 4/12</span><br/>
-            postgresql:<br/>
-              enabled: <span class="text-tertiary">true</span><br/>
-              auth:<br/>
-                username: <span class="text-primary-fixed">app_service</span><br/>
-                password: <span class="text-secondary-fixed">"vault_secret_ref_pool"</span><br/>
-              connectionPool:<br/>
-                maxConnections: <span class="text-primary">64</span><br/>
-            redis:<br/>
-              architecture: standalone<br/>
-              master:<br/>
-                persistence:<br/>
-                  size: 8Gi
+  <!-- Sidebar (Desktop) -->
+  <aside class="hidden md:flex fixed left-0 top-0 h-full w-[260px] bg-surface-container-lowest border-r border-outline-variant/40 z-40 flex-col justify-between select-none">
+    <div>
+      <div class="p-5 border-b border-outline-variant/30">
+        <div class="flex items-center justify-between mb-1">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded bg-primary-container/20 border border-primary/40 flex items-center justify-center text-primary">
+              <span class="material-symbols-outlined text-[18px]">terminal</span>
+            </div>
+            <span class="text-base tracking-tight text-on-surface font-semibold">semsearch <span class="text-primary">v2</span></span>
           </div>
-<div class="flex items-center justify-between text-outline font-label-sm text-label-sm pt-space-xs">
-<div class="flex items-center gap-space-md">
-<span>Lines 42–68</span>
-<span>Updated 3 hours ago</span>
-<span>Size 3.4 KB</span>
-</div>
-<button class="text-primary hover:text-primary-fixed transition-colors flex items-center gap-1">
-<span>Show Segments</span>
-<span class="material-symbols-outlined text-[14px]">expand_more</span>
-</button>
-</div>
-</div>
-<!-- Result Card 2 (Multimodal PDF + Architecture Vision Preview) -->
-<div class="group p-space-md rounded bg-surface-container-low hover:bg-surface-container transition-all shadow-sm space-y-space-sm">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-sm min-w-0">
-<span class="material-symbols-outlined text-secondary text-[20px]">picture_as_pdf</span>
-<span class="font-code-sm text-code-sm text-on-surface font-semibold truncate">~/Documents/Papers/Multimodal_EmbeddingGemma_Arch.pdf</span>
-<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">Page 14</span>
-<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-secondary-fixed-dim">OCR + Vision</span>
-</div>
-<div class="flex items-center gap-space-sm">
-<span class="font-code-sm text-code-sm px-2 py-0.5 rounded bg-secondary/15 text-secondary-fixed font-semibold">0.914 Similarity</span>
-<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Copy Path"><span class="material-symbols-outlined text-[16px]">content_copy</span></button>
-<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Open Document"><span class="material-symbols-outlined text-[16px]">open_in_new</span></button>
-</div>
-</div>
-<div class="grid grid-cols-1 md:grid-cols-4 gap-space-md items-center">
-<div class="md:col-span-1 rounded overflow-hidden bg-surface-container-lowest h-28 relative">
-<img class="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" data-alt="Technical schematic diagram of a neural network embedding layer featuring cross-attention blocks, high-contrast dark indigo and cyan vectors, labeled tensor projections on an obsidian backdrop, sharp isometric engineering draft" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBvffWrWw7AIM96sKQJl4DCIzjVZmc6VfvA83Ld_7LB1sUd0nKiWMDV4JYoa_u6idn3NTW8_S3W0tnr0AUQ_27LEYE87jQbjAsCnVZq6WhVSGegz7OLUKXWQNoXYExMiWBmX3xHUxZuEtRPeH41MyZlR5NC5RteSTGNpMWTMgQFc-_SY4waQNt4b6SrkNv2GDh0WGJMJeIeyCrbMmM0xLcceA7h_VncjUTDoU7u-j9Q8tgBRv6Y_RBUXiusVG-JbHo"/>
-<span class="absolute bottom-1 right-1 font-label-sm text-[9px] px-1 py-0.2 rounded bg-surface-container-lowest/80 text-on-surface">Figure 4b</span>
-</div>
-<div class="md:col-span-3 p-space-sm rounded bg-surface-container-lowest font-body-sm text-body-sm text-on-surface-variant space-y-1">
-<div class="font-label-sm text-label-sm uppercase text-outline">Extracted Optical OCR Stream:</div>
-<p class="text-on-surface italic">
-                "...The local query vector initiates a multi-stage cosine retrieval against the cache store. For distributed connection pools, the PostgreSQL replica count is dynamically balanced with the Redis cluster metadata before inference dispatch..."
-              </p>
-<div class="font-code-sm text-code-sm text-outline">Bounding Box: [X: 120, Y: 430, W: 820, H: 240] • Tesseract v5.3</div>
-</div>
-</div>
-<div class="flex items-center justify-between text-outline font-label-sm text-label-sm pt-space-xs">
-<div class="flex items-center gap-space-md">
-<span>PDF Document (38 Pages)</span>
-<span>Indexed Yesterday</span>
-<span>18.6 MB</span>
-</div>
-<button class="text-primary hover:text-primary-fixed transition-colors flex items-center gap-1">
-<span>Show Segments</span>
-<span class="material-symbols-outlined text-[14px]">expand_more</span>
-</button>
-</div>
-</div>
-<!-- Result Card 3 (Video Frame OCR Extraction) -->
-<div class="group p-space-md rounded bg-surface-container-low hover:bg-surface-container transition-all shadow-sm space-y-space-sm">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-sm min-w-0">
-<span class="material-symbols-outlined text-tertiary text-[20px]">movie</span>
-<span class="font-code-sm text-code-sm text-on-surface font-semibold truncate">~/Videos/Recordings/demo_cli_walkthrough.mp4</span>
-<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">04:12</span>
-<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-tertiary">Video Keyframe</span>
-</div>
-<div class="flex items-center gap-space-sm">
-<span class="font-code-sm text-code-sm px-2 py-0.5 rounded bg-tertiary/10 text-tertiary font-semibold">0.887 Similarity</span>
-<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Copy Path"><span class="material-symbols-outlined text-[16px]">content_copy</span></button>
-<button class="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors" title="Play at Timestamp"><span class="material-symbols-outlined text-[16px]">play_circle</span></button>
-</div>
-</div>
-<div class="grid grid-cols-1 md:grid-cols-4 gap-space-md items-center">
-<div class="md:col-span-1 rounded overflow-hidden bg-surface-container-lowest h-28 relative">
-<img class="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" data-alt="A captured video frame of a Linux terminal session displaying docker compose logs in cyan and green text against a deep obsidian console background, showing active database initialization metrics and timestamps" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDwEbeLLaMDbkrfTUzNBV13lDCl6Cl3gggw-KAizrejQcJ88tjLMJBN5y9BbnhEo1E614NqaeXZApbYilta4UyB7iCNl6GzWhJnjXjw_VdmA6G_ThJfZve2NYMGPIC2WmOaPqOYYgRqVRGxHByILhD4Cg1G3r1HWKHDNaJFkkRSAxXhUqaB6QmXVD4A_gwl6Nl9GHUhnWsfnpd75IAQI1lHeSQHfovxiXpLFr_i53OjrLuRSknjw-nx7i-Oi5DSuGc"/>
-<span class="absolute bottom-1 right-1 font-label-sm text-[9px] px-1 py-0.2 rounded bg-surface-container-lowest/80 text-on-surface">Frame #756</span>
-</div>
-<div class="md:col-span-3 p-space-sm rounded bg-surface-container-lowest font-body-sm text-body-sm text-on-surface-variant space-y-1">
-<div class="font-label-sm text-label-sm uppercase text-outline">Terminal Screen OCR:</div>
-<div class="font-code-sm text-code-sm text-on-surface">
-                $ docker compose up -d postgres redis<br/>
-                [+] Running 2/2<br/>
-                 ✔ Container infra-postgres-1  Started 0.4s<br/>
-                 ✔ Container infra-redis-1    Started 0.3s
+          <span id="sidebarVersion" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-primary-container/20 border border-primary/40 text-primary-fixed">v2.0.0</span>
+        </div>
+        <div class="font-mono text-[11px] text-on-surface-variant truncate">Local EmbeddingGemma 2</div>
+        <div class="flex items-center gap-2 mt-3 font-mono text-[10px] text-on-surface-variant bg-surface-container-low px-2.5 py-1.5 rounded border border-outline-variant/30">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary"></span>
+          </span>
+          <span id="sidebarStatus" class="text-tertiary font-medium">ONLINE</span>
+          <span class="text-outline">|</span>
+          <span id="sidebarAddr">127.0.0.1:47821</span>
+        </div>
+      </div>
+
+      <div class="px-3 pt-4">
+        <div class="font-mono text-[10px] uppercase tracking-widest text-outline px-3 mb-2">Navigation</div>
+        <nav class="flex flex-col gap-1">
+          <a data-nav="sec-search" href="#sec-search" class="nav-link group flex items-center justify-between px-3 py-2 rounded bg-surface-container-high text-primary border-l-2 border-primary text-xs font-medium transition-all">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px]">search</span>
+              <span>Search &amp; Overview</span>
+            </span>
+          </a>
+          <a data-nav="sec-folders" href="#sec-folders" class="nav-link group flex items-center justify-between px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface text-xs transition-all">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px] group-hover:text-primary">folder_copy</span>
+              <span>Watched Folders</span>
+            </span>
+            <span id="navFolderCount" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant border border-outline-variant/30">—</span>
+          </a>
+          <a data-nav="sec-ai" href="#sec-ai" class="nav-link group flex items-center justify-between px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface text-xs transition-all">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px] group-hover:text-primary">memory</span>
+              <span>AI &amp; OCR Engine</span>
+            </span>
+            <span id="navDeviceBadge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-container-highest text-primary-fixed-dim border border-primary/30">—</span>
+          </a>
+          <a data-nav="sec-exclusions" href="#sec-exclusions" class="nav-link group flex items-center justify-between px-3 py-2 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface text-xs transition-all">
+            <span class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[18px] group-hover:text-primary">shield</span>
+              <span>Exclusions &amp; Limits</span>
+            </span>
+          </a>
+        </nav>
+      </div>
+    </div>
+
+    <div class="p-3 m-3 rounded bg-surface-container-low border border-outline-variant/40">
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-mono text-[10px] uppercase tracking-wider text-outline">Engine Runtime</span>
+        <span class="w-2 h-2 rounded-full bg-tertiary"></span>
+      </div>
+      <div class="space-y-1 font-mono text-[11px]">
+        <div class="text-on-surface font-medium truncate">EmbeddingGemma 2 (Q8_0)</div>
+        <div class="text-outline text-[10px]">768-dim f16 · SQLite WAL + FTS5</div>
+        <div class="flex justify-between items-center pt-1.5 mt-1.5 border-t border-outline-variant/30 text-[10px]">
+          <span class="text-on-surface-variant">Worker Sidecar</span>
+          <span class="text-tertiary">libmtmd (isolated)</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="md:pl-[260px]">
+    <header class="sticky top-0 h-14 bg-surface-container-lowest/85 backdrop-blur-md border-b border-outline-variant/30 z-30 flex items-center justify-between px-4 md:px-6">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="font-mono text-xs text-on-surface-variant truncate">semsearch <span class="text-outline-variant">/</span> <span class="text-on-surface">local-index</span></span>
+        <span class="hidden sm:inline-block h-4 w-px bg-outline-variant/40"></span>
+        <span id="headerKindsSummary" class="hidden sm:inline-block font-mono text-[11px] text-on-surface-variant truncate">Loading status...</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="forceRescanBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors font-mono text-[11px] border border-outline-variant/40">
+          <span class="material-symbols-outlined text-[15px] text-outline">history</span>
+          <span class="hidden sm:inline">Force Rescan</span>
+        </button>
+        <button id="startIndexingBtn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim transition-all font-mono text-[11px] font-semibold shadow-sm">
+          <span id="syncIcon" class="material-symbols-outlined text-[15px]">sync</span>
+          <span>Start Indexing</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="min-h-screen bg-surface-container-lowest bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px]">
+      <div class="p-4 md:p-6 space-y-6 max-w-[1440px] mx-auto w-full">
+
+        <!-- 5-Card KPI Grid -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="p-4 rounded bg-surface-container-low border border-outline-variant/25 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-outline">
+              <span class="font-mono text-[10px] uppercase tracking-wider">Indexed Files</span>
+              <span class="material-symbols-outlined text-primary text-[18px]">folder_special</span>
+            </div>
+            <div id="kpiFiles" class="text-2xl font-bold text-on-surface mt-2">0</div>
+            <div id="kpiFilesSub" class="font-mono text-[11px] text-tertiary mt-1 truncate">Ready</div>
+          </div>
+
+          <div class="p-4 rounded bg-surface-container-low border border-outline-variant/25 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-outline">
+              <span class="font-mono text-[10px] uppercase tracking-wider">Vector Segments</span>
+              <span class="material-symbols-outlined text-secondary text-[18px]">hub</span>
+            </div>
+            <div id="kpiSegments" class="text-2xl font-bold text-on-surface mt-2">0</div>
+            <div class="font-mono text-[11px] text-on-surface-variant mt-1 truncate">768-dim f16 · Cosine</div>
+          </div>
+
+          <div class="p-4 rounded bg-surface-container-low border border-outline-variant/25 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-outline">
+              <span class="font-mono text-[10px] uppercase tracking-wider">Index Errors</span>
+              <span class="material-symbols-outlined text-outline text-[18px]">warning</span>
+            </div>
+            <div id="kpiErrors" class="text-2xl font-bold text-tertiary mt-2">0</div>
+            <div id="kpiErrorsSub" class="font-mono text-[11px] text-on-surface-variant mt-1 truncate">Clean pass</div>
+          </div>
+
+          <div class="p-4 rounded bg-surface-container-low border border-outline-variant/25 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-outline">
+              <span class="font-mono text-[10px] uppercase tracking-wider">DB Storage</span>
+              <span class="material-symbols-outlined text-primary-fixed-dim text-[18px]">database</span>
+            </div>
+            <div id="kpiDbSize" class="text-2xl font-bold text-on-surface mt-2">0 MB</div>
+            <div class="font-mono text-[11px] text-on-surface-variant mt-1 truncate">SQLite WAL + FTS5</div>
+          </div>
+
+          <div class="col-span-2 lg:col-span-1 p-4 rounded bg-surface-container-low border border-outline-variant/25 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-outline">
+              <span class="font-mono text-[10px] uppercase tracking-wider">Accelerator</span>
+              <span class="material-symbols-outlined text-tertiary text-[18px]">memory</span>
+            </div>
+            <div id="kpiDevice" class="text-2xl font-bold text-on-surface mt-2 truncate">Vulkan1</div>
+            <div id="kpiPort" class="font-mono text-[11px] text-tertiary mt-1 truncate">127.0.0.1:47821</div>
+          </div>
+        </section>
+
+        <!-- Semantic Search Playground -->
+        <section id="sec-search" class="space-y-4">
+          <div class="p-5 rounded bg-surface-container border border-outline-variant/30 shadow-lg space-y-4">
+            <div class="relative flex items-center">
+              <span class="material-symbols-outlined absolute left-3.5 text-primary text-[20px] pointer-events-none">search</span>
+              <input id="semanticQueryInput" type="text" placeholder="Search photos, videos, audio, PDFs, screenshots (OCR), Obsidian notes..." class="w-full pl-11 pr-28 py-3 rounded bg-surface-container-lowest text-sm text-on-surface placeholder:text-outline border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary" />
+              <div class="absolute right-3 flex items-center gap-1.5 text-outline pointer-events-none">
+                <kbd class="px-1.5 py-0.5 rounded bg-surface-container-high font-mono text-[10px] text-on-surface-variant">Enter</kbd>
+                <kbd class="px-1.5 py-0.5 rounded bg-surface-container-high font-mono text-[10px] text-on-surface-variant">Esc</kbd>
               </div>
-</div>
-</div>
-<div class="flex items-center justify-between text-outline font-label-sm text-label-sm pt-space-xs">
-<div class="flex items-center gap-space-md">
-<span>H.264 / AAC (1080p 60fps)</span>
-<span>Keyframe sampled every 3.0s</span>
-<span>142 MB</span>
-</div>
-<button class="text-primary hover:text-primary-fixed transition-colors flex items-center gap-1">
-<span>Show Segments</span>
-<span class="material-symbols-outlined text-[14px]">expand_more</span>
-</button>
-</div>
-</div>
-</div>
-</section>
-<!-- Comprehensive Engine & System Settings 2-Column Grid -->
-<section class="space-y-space-md">
-<div class="flex items-center justify-between">
-<div>
-<h2 class="font-headline-md text-headline-md font-semibold text-on-surface">Engine &amp; System Configuration</h2>
-<p class="font-body-sm text-body-sm text-on-surface-variant">Configure file watchers, model inference runtime, OCR extraction pipeline, and exclusion patterns.</p>
-</div>
-<span class="font-label-sm text-label-sm px-2 py-1 rounded bg-surface-container-high text-outline">Auto-sync: Daemon PID 41920</span>
-</div>
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg">
-<section id="sec-folders"></section><!-- Section A: Watched Folders Management -->
-<div class="p-space-lg rounded bg-surface-container shadow-md flex flex-col justify-between space-y-space-md">
-<div class="space-y-space-sm">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-sm">
-<span class="material-symbols-outlined text-primary text-[20px]">folder_managed</span>
-<span class="font-headline-sm text-headline-sm font-semibold text-on-surface">Watched Folders</span>
-</div>
-<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-tertiary/10 text-tertiary font-semibold">4 Active Inotify Watches</span>
-</div>
-<p class="font-body-sm text-body-sm text-on-surface-variant">Directories monitored recursively via Linux inotify kernel events. New and modified files are chunked and vectorized instantly.</p>
-<!-- Folder List -->
-<div id="watchedFoldersList" class="space-y-space-xs pt-space-xs">
-<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-low hover:bg-surface-container-high transition-colors">
-<div class="flex items-center gap-space-sm min-w-0">
-<span class="material-symbols-outlined text-outline text-[18px]">folder</span>
-<div class="min-w-0">
-<div class="font-code-sm text-code-sm text-on-surface font-medium truncate">/home/alex/Documents</div>
-<div class="font-label-sm text-label-sm text-outline">24,190 files • Inotify Active</div>
-</div>
-</div>
-<div class="flex items-center gap-space-xs">
-<span class="w-2 h-2 rounded-full bg-tertiary"></span>
-<button class="p-1 rounded text-outline hover:text-error hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[16px]">delete</span></button>
-</div>
-</div>
-<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-low hover:bg-surface-container-high transition-colors">
-<div class="flex items-center gap-space-sm min-w-0">
-<span class="material-symbols-outlined text-outline text-[18px]">folder</span>
-<div class="min-w-0">
-<div class="font-code-sm text-code-sm text-on-surface font-medium truncate">/home/alex/dev</div>
-<div class="font-label-sm text-label-sm text-outline">88,410 files • Inotify Active</div>
-</div>
-</div>
-<div class="flex items-center gap-space-xs">
-<span class="w-2 h-2 rounded-full bg-tertiary"></span>
-<button class="p-1 rounded text-outline hover:text-error hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[16px]">delete</span></button>
-</div>
-</div>
-<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-low hover:bg-surface-container-high transition-colors">
-<div class="flex items-center gap-space-sm min-w-0">
-<span class="material-symbols-outlined text-outline text-[18px]">folder</span>
-<div class="min-w-0">
-<div class="font-code-sm text-code-sm text-on-surface font-medium truncate">/mnt/storage/research_papers</div>
-<div class="font-label-sm text-label-sm text-outline">32,940 files • Inotify Active</div>
-</div>
-</div>
-<div class="flex items-center gap-space-xs">
-<span class="w-2 h-2 rounded-full bg-tertiary"></span>
-<button class="p-1 rounded text-outline hover:text-error hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[16px]">delete</span></button>
-</div>
-</div>
-<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-low hover:bg-surface-container-high transition-colors">
-<div class="flex items-center gap-space-sm min-w-0">
-<span class="material-symbols-outlined text-outline text-[18px]">folder</span>
-<div class="min-w-0">
-<div class="font-code-sm text-code-sm text-on-surface font-medium truncate">/home/alex/Pictures/Screenshots</div>
-<div class="font-label-sm text-label-sm text-outline">2,750 files • Inotify Active</div>
-</div>
-</div>
-<div class="flex items-center gap-space-xs">
-<span class="w-2 h-2 rounded-full bg-tertiary"></span>
-<button class="p-1 rounded text-outline hover:text-error hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[16px]">delete</span></button>
-</div>
-</div>
-</div>
-</div>
-<!-- Add Path Bar -->
-<div class="pt-space-xs">
-<div class="flex items-center gap-space-xs">
-<div class="relative flex-1">
-<input class="w-full pl-3 pr-8 py-1.5 rounded bg-surface-container-lowest font-code-sm text-code-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary shadow-inner" id="newFolderInput" placeholder="/absolute/path/to/watch" type="text"/>
-<button class="absolute right-2 top-2 text-outline hover:text-on-surface" title="Browse Directory"><span class="material-symbols-outlined text-[16px]">drive_file_move</span></button>
-</div>
-<button id="addFolderBtn" class="inline-flex items-center gap-1 px-space-md py-1.5 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-on-surface font-label-sm text-label-sm transition-colors whitespace-nowrap">
-<span class="material-symbols-outlined text-[16px]">add</span>
-<span>Add Path</span>
-</button>
-</div>
-</div>
-</div>
-<section id="sec-ai"></section><!-- Section B: AI & Inference Hardware Config -->
-<div class="p-space-lg rounded bg-surface-container shadow-md flex flex-col justify-between space-y-space-md">
-<div class="space-y-space-md">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-sm">
-<span class="material-symbols-outlined text-primary-fixed-dim text-[20px]">memory</span>
-<span class="font-headline-sm text-headline-sm font-semibold text-on-surface">AI &amp; Inference Engine Hardware</span>
-</div>
-<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-high text-primary-fixed">Vulkan Backend</span>
-</div>
-<!-- Accelerator Radio Selectors -->
-<div class="space-y-space-xs">
-<label class="font-label-sm text-label-sm uppercase tracking-wider text-outline block">Compute Accelerator Target</label>
-<div class="grid grid-cols-2 gap-space-xs">
-<label class="flex items-center gap-space-sm p-space-sm rounded bg-surface-container-high text-on-surface cursor-pointer ring-1 ring-primary">
-<input checked="" class="accent-primary" name="accel" type="radio" value="Vulkan1"/>
-<div>
-<div class="font-label-sm text-label-sm font-semibold">Vulkan1 (RTX 4060) (Radeon 7900 XTX)</div>
-<div class="font-code-sm text-[10px] text-tertiary">Primary Dedicated GPU</div>
-</div>
-</label>
-<label class="flex items-center gap-space-sm p-space-sm rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface cursor-pointer">
-<input class="accent-primary" name="accel" type="radio" value="Vulkan0"/>
-<div>
-<div class="font-label-sm text-label-sm font-semibold">Vulkan0 (Radeon iGPU) (Ryzen iGPU)</div>
-<div class="font-code-sm text-[10px] text-outline">Low power fallback</div>
-</div>
-</label>
-<label class="flex items-center gap-space-sm p-space-sm rounded bg-surface-container-low text-on-surface-variant opacity-60 cursor-not-allowed">
-<input class="accent-primary" name="accel" type="radio" value="CUDA0"/>
-<div>
-<div class="font-label-sm text-label-sm font-semibold">CUDA0 (NVIDIA)</div>
-<div class="font-code-sm text-[10px] text-outline">No NVIDIA devices</div>
-</div>
-</label>
-<label class="flex items-center gap-space-sm p-space-sm rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface cursor-pointer">
-<input class="accent-primary" name="accel" type="radio" value="cpu"/>
-<div>
-<div class="font-label-sm text-label-sm font-semibold">CPU (AVX-512)</div>
-<div class="font-code-sm text-[10px] text-outline">Host CPU OpenMP</div>
-</div>
-</label>
-</div>
-</div>
-<!-- Model & Timeout Settings -->
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md pt-space-xs">
-<div class="space-y-space-xs">
-<label class="font-label-sm text-label-sm uppercase tracking-wider text-outline block">Idle Unload Timeout</label>
-<select id="idleUnloadSelect" class="w-full px-space-sm py-1.5 rounded bg-surface-container-lowest font-body-sm text-body-sm text-on-surface border-0 focus:ring-1 focus:ring-primary">
-<option value="120">120s (2 min)</option><option value="300">300s (5 min)</option><option value="600">600s (10 min)</option><option value="1800">1800s (30 min)</option><option value="0">Never (Always resident)</option>
-</select>
-<span class="font-code-sm text-[10px] text-outline block">Frees GPU memory during idle state</span>
-</div>
-<div class="space-y-space-xs">
-<label class="font-label-sm text-label-sm uppercase tracking-wider text-outline block">Embedding Model</label>
-<div class="p-space-sm rounded bg-surface-container-lowest font-code-sm text-code-sm text-on-surface truncate">
-                  EmbeddingGemma-2-27b-it-Q4_K_M
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div id="kindFilterBar" class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                <button data-kind="all" class="kind-pill px-3 py-1 rounded bg-primary-container text-on-primary-container font-semibold transition-colors">All</button>
+                <button data-kind="obsidian" class="kind-pill px-3 py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors">Obsidian</button>
+                <button data-kind="image" class="kind-pill px-3 py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors">Images &amp; OCR</button>
+                <button data-kind="video" class="kind-pill px-3 py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors">Videos</button>
+                <button data-kind="audio" class="kind-pill px-3 py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors">Audio</button>
+                <button data-kind="pdf" class="kind-pill px-3 py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors">PDFs</button>
+                <button data-kind="document" class="kind-pill px-3 py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors">Documents</button>
+                <button data-kind="code" class="kind-pill px-3 py-1 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors">Code</button>
+              </div>
+
+              <div class="flex items-center gap-4 font-mono text-[11px]">
+                <label class="flex items-center gap-2 text-outline">
+                  <span>LIMIT</span>
+                  <select id="limitSelect" class="px-2 py-1 rounded bg-surface-container-lowest text-on-surface border border-outline-variant/30">
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="searchResultsContainer" class="space-y-2.5"></div>
+        </section>
+
+        <!-- Engine & System Configuration -->
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-semibold text-on-surface">Engine &amp; System Configuration</h2>
+              <p class="text-xs text-on-surface-variant">Configure watched folders, compute backend, OCR pipeline, and exclusion rules (~/.config/semsearch/config.toml).</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Card A: Watched Folders -->
+            <div id="sec-folders" class="p-5 rounded bg-surface-container border border-outline-variant/30 flex flex-col justify-between space-y-4">
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary text-[20px]">folder_managed</span>
+                    <span class="text-base font-semibold text-on-surface">Watched Folders</span>
+                  </div>
+                  <span id="folderCountBadge" class="font-mono text-[10px] px-2 py-0.5 rounded bg-tertiary/10 text-tertiary font-semibold">0 paths</span>
                 </div>
-<span class="font-code-sm text-[10px] text-outline block">Embedded GGUF • 4096 context tokens</span>
-</div>
-</div>
-</div>
-</div>
-<!-- Section C: Multimodal OCR & Vision Pipeline -->
-<div class="p-space-lg rounded bg-surface-container shadow-md space-y-space-md">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-sm">
-<span class="material-symbols-outlined text-tertiary-fixed-dim text-[20px]">document_scanner</span>
-<span class="font-headline-sm text-headline-sm font-semibold text-on-surface">Multimodal OCR &amp; Vision Pipeline</span>
-</div>
-<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-tertiary/10 text-tertiary font-semibold">Tesseract OCR v5</span>
-</div>
-<div class="space-y-space-md">
-<!-- OCR Toggle -->
-<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-low">
-<div>
-<div class="font-body-md text-body-md font-medium text-on-surface">Screenshot &amp; Image OCR</div>
-<div class="font-body-sm text-body-sm text-on-surface-variant">Extract text tokens from PNG, JPG, and TIFF image formats</div>
-</div>
-<label class="relative inline-flex items-center cursor-pointer">
-<input id="ocrEnabledInput" checked="" class="sr-only peer" type="checkbox"/>
-<div class="w-11 h-6 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-surface-container-lowest after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-on-surface after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container"></div>
-</label>
-</div>
-<!-- Settings Fields -->
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
-<div class="space-y-space-xs">
-<div class="flex items-center justify-between">
-<label class="font-label-sm text-label-sm uppercase tracking-wider text-outline">OCR Languages</label>
-<span class="material-symbols-outlined text-[14px] text-outline cursor-help" title="Turkish, English, German models loaded">info</span>
-</div>
-<input class="w-full px-space-sm py-1.5 rounded bg-surface-container-lowest font-code-sm text-code-sm text-on-surface focus:outline-none focus:ring-1 focus:ring-primary shadow-inner" type="text" id="ocrLangsInput" value="tur+eng"/>
-</div>
-<div class="space-y-space-xs">
-<label class="font-label-sm text-label-sm uppercase tracking-wider text-outline block">Video Frame Interval</label>
-<div class="flex items-center gap-space-xs">
-<input class="w-full px-space-sm py-1.5 rounded bg-surface-container-lowest font-code-sm text-code-sm text-on-surface focus:outline-none focus:ring-1 focus:ring-primary shadow-inner" type="text" id="videoIntervalInput" type="number" min="1" value="4"/>
-<span class="font-label-sm text-label-sm text-outline whitespace-nowrap">every frame</span>
-</div>
-</div>
-<div class="space-y-space-xs">
-<label class="font-label-sm text-label-sm uppercase tracking-wider text-outline block">Max PDF Page Limit</label>
-<input class="w-full px-space-sm py-1.5 rounded bg-surface-container-lowest font-code-sm text-code-sm text-on-surface focus:outline-none focus:ring-1 focus:ring-primary shadow-inner" type="text" id="pdfMaxPagesInput" type="number" min="1" value="30"/>
-</div>
-<div class="space-y-space-xs">
-<div class="flex items-center justify-between">
-<label class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Max Single File Size</label>
-<span id="maxSizeVal" class="font-code-sm text-code-sm text-primary">250 MB</span>
-</div>
-<input class="w-full accent-primary cursor-pointer" id="maxSizeRange" max="1000" min="10" type="range" value="250"/>
-</div>
-</div>
-</div>
-</div>
-<section id="sec-exclusions"></section><!-- Section D: Exclusions & Limits -->
-<div class="p-space-lg rounded bg-surface-container shadow-md space-y-space-md">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-sm">
-<span class="material-symbols-outlined text-error text-[20px]">shield</span>
-<span class="font-headline-sm text-headline-sm font-semibold text-on-surface">Exclusions &amp; Limits</span>
-</div>
-<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-high text-outline">PCRE Regex Match</span>
-</div>
-<div class="space-y-space-sm">
-<p class="font-body-sm text-body-sm text-on-surface-variant">Patterns skipped by indexing walker to prevent VRAM saturation and unnecessary CPU loads.</p>
-<!-- Code Editor Box -->
-<div class="p-space-sm rounded bg-surface-container-lowest shadow-inner">
-<div class="flex items-center justify-between pb-space-xs border-b border-outline-variant/20 mb-space-xs font-label-sm text-label-sm text-outline">
-<span>ignore_patterns.regex</span>
-<span>7 rules defined</span>
-</div>
-<textarea id="excludePatternsInput" class="w-full bg-transparent font-code-sm text-code-sm text-primary-fixed-dim focus:outline-none resize-none leading-relaxed" rows="6" spellcheck="false">node_modules/
-\.git/
-__pycache__/
-target/
-\.venv/
-.*\.iso$
-.*\.tar\.gz$</textarea>
-</div>
-<!-- Preset Buttons -->
-<div class="flex flex-wrap items-center gap-space-xs font-label-sm text-label-sm pt-space-xs">
-<span class="text-outline uppercase text-[10px]">Add Preset:</span>
-<button class="px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Git &amp; Dev Artifacts</button>
-<button class="px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Cache &amp; Temp Dirs</button>
-<button class="px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Large Binaries &amp; ISOS</button>
-</div>
-</div>
-</div>
-</div>
-</section>
-<!-- Sticky Bottom Bar -->
-<div class="sticky bottom-4 z-30 p-space-md rounded bg-surface-container-high/95 backdrop-blur-md shadow-2xl flex flex-wrap items-center justify-between gap-space-md">
-<div class="flex items-center gap-space-md">
-<span class="material-symbols-outlined text-outline text-[20px]">info</span>
-<div class="font-body-sm text-body-sm text-on-surface-variant">
-          Settings modified <span class="text-on-surface font-medium">2 minutes ago</span> • Configuration will update daemon <span class="font-code-sm text-code-sm text-primary">~/.config/semsearch/config.toml</span>
-</div>
-</div>
-<div class="flex items-center gap-space-sm">
-<button class="px-space-md py-1.5 rounded bg-surface-container text-on-surface hover:bg-surface-bright transition-colors font-label-sm text-label-sm">
-          Revert to Defaults
-        </button>
-<button class="inline-flex items-center gap-space-sm px-space-lg py-1.5 rounded bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim transition-all font-label-sm text-label-sm shadow-md font-semibold" id="saveSettingsBtn">
-<span class="material-symbols-outlined text-[16px]">save</span>
-<span>Save Settings &amp; Reload Daemon</span>
-</button>
-</div>
-</div>
-</div>
-</div>
-<script>
-(() => {
-  let currentConfig = null;
-  let activeKind = 'all';
-  let searchTimer = null;
+                <p class="text-xs text-on-surface-variant">Directories scanned recursively during indexing. Hidden/cache folders and secrets are skipped automatically.</p>
+                <div id="watchedFoldersList" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+              </div>
 
-  document.querySelectorAll('aside nav a[data-path]').forEach(a => {
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      const target = a.getAttribute('data-path');
-      const map = {
-        'search-overview': 'semanticQueryInput',
-        'watched-folders': 'sec-folders',
-        'ai-ocr-engine': 'sec-ai',
-        'exclusions-limits': 'sec-exclusions',
-      };
-      const el = document.getElementById(map[target]);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target === 'search-overview' && el) el.focus();
-    });
-  });
+              <div class="flex items-center gap-2 pt-2 border-t border-outline-variant/25">
+                <input id="newFolderInput" type="text" placeholder="/home/melih/Projects" class="flex-1 px-3 py-1.5 rounded bg-surface-container-lowest font-mono text-xs text-on-surface placeholder:text-outline border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary" />
+                <button id="addFolderBtn" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-on-surface font-mono text-[11px] transition-colors">
+                  <span class="material-symbols-outlined text-[16px]">add</span>
+                  <span>Add Path</span>
+                </button>
+              </div>
+            </div>
 
-  async function loadStatus() {
-    try {
-      const r = await fetch('/status');
-      if (!r.ok) return;
-      const d = await r.json();
-      const s = d.stats || {};
-      const kf = document.getElementById('kpiFiles');
-      const ks = document.getElementById('kpiSegments');
-      if (kf) kf.textContent = (s.total_files ?? 0).toLocaleString();
-      if (ks) ks.textContent = (s.total_segments ?? 0).toLocaleString();
-    } catch {}
-  }
+            <!-- Card B: AI & Inference Hardware -->
+            <div id="sec-ai" class="p-5 rounded bg-surface-container border border-outline-variant/30 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-primary-fixed-dim text-[20px]">memory</span>
+                  <span class="text-base font-semibold text-on-surface">AI &amp; Inference Hardware</span>
+                </div>
+                <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-surface-container-high text-primary-fixed">llama.cpp + libmtmd</span>
+              </div>
 
-  async function loadConfig() {
-    try {
-      const r = await fetch('/api/config');
-      if (!r.ok) return;
-      currentConfig = await r.json();
-      renderFolders();
-      document.querySelectorAll('input[name="accel"]').forEach(radio => {
-        radio.checked = (radio.value.toLowerCase() === (currentConfig.device || 'Vulkan1').toLowerCase());
-      });
-      const idleSel = document.getElementById('idleUnloadSelect');
-      if (idleSel) idleSel.value = String(currentConfig.idle_unload_secs ?? 120);
-      const ocrCb = document.getElementById('ocrEnabledInput');
-      if (ocrCb) ocrCb.checked = !!currentConfig.ocr_enabled;
-      const ocrLangs = document.getElementById('ocrLangsInput');
-      if (ocrLangs) ocrLangs.value = currentConfig.ocr_langs || 'tur+eng';
-      const vidInt = document.getElementById('videoIntervalInput');
-      if (vidInt) vidInt.value = String(currentConfig.video_frame_interval_secs ?? 4);
-      const pdfMax = document.getElementById('pdfMaxPagesInput');
-      if (pdfMax) pdfMax.value = String(currentConfig.pdf_max_pages ?? 30);
-      const maxSize = document.getElementById('maxSizeRange');
-      const maxSizeVal = document.getElementById('maxSizeVal');
-      if (maxSize && maxSizeVal) {
-        maxSize.value = String(currentConfig.max_file_size_mb ?? 250);
-        maxSizeVal.textContent = maxSize.value + ' MB';
-      }
-      const exc = document.getElementById('excludePatternsInput');
-      if (exc) exc.value = (currentConfig.exclude_patterns || []).join('\n');
-    } catch (e) {
-      console.error('Failed to load config', e);
-    }
-  }
+              <div class="space-y-2">
+                <label class="font-mono text-[10px] uppercase tracking-wider text-outline block">Compute Target</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="flex items-center gap-2.5 p-2.5 rounded bg-surface-container-low hover:bg-surface-container-high text-on-surface cursor-pointer border border-outline-variant/30">
+                    <input name="accel" type="radio" value="Vulkan1" />
+                    <div>
+                      <div class="font-mono text-xs font-semibold">Vulkan1 (RTX 4060)</div>
+                      <div class="font-mono text-[10px] text-tertiary">Dedicated GPU</div>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-2.5 p-2.5 rounded bg-surface-container-low hover:bg-surface-container-high text-on-surface cursor-pointer border border-outline-variant/30">
+                    <input name="accel" type="radio" value="Vulkan0" />
+                    <div>
+                      <div class="font-mono text-xs font-semibold">Vulkan0 (AMD iGPU)</div>
+                      <div class="font-mono text-[10px] text-outline">Integrated GPU</div>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-2.5 p-2.5 rounded bg-surface-container-low hover:bg-surface-container-high text-on-surface cursor-pointer border border-outline-variant/30">
+                    <input name="accel" type="radio" value="CUDA0" />
+                    <div>
+                      <div class="font-mono text-xs font-semibold">CUDA0 (NVIDIA)</div>
+                      <div class="font-mono text-[10px] text-outline">CUDA backend</div>
+                    </div>
+                  </label>
+                  <label class="flex items-center gap-2.5 p-2.5 rounded bg-surface-container-low hover:bg-surface-container-high text-on-surface cursor-pointer border border-outline-variant/30">
+                    <input name="accel" type="radio" value="cpu" />
+                    <div>
+                      <div class="font-mono text-xs font-semibold">CPU</div>
+                      <div class="font-mono text-[10px] text-outline">0 MiB VRAM</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
 
-  function renderFolders() {
-    const list = document.getElementById('watchedFoldersList');
-    if (!list || !currentConfig) return;
-    list.innerHTML = (currentConfig.watch_dirs || []).map((dir, i) => `
-      <div class="flex items-center justify-between p-space-sm rounded bg-surface-container-low hover:bg-surface-container-high transition-colors">
-        <div class="flex items-center gap-space-sm min-w-0">
-          <span class="material-symbols-outlined text-outline text-[18px]">folder</span>
-          <div class="min-w-0">
-            <div class="font-code-sm text-code-sm text-on-surface font-medium truncate">${esc(dir)}</div>
-            <div class="font-label-sm text-label-sm text-outline">Watched root</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div class="space-y-1">
+                  <label class="font-mono text-[10px] uppercase tracking-wider text-outline block">Idle Unload Timeout</label>
+                  <select id="idleUnloadSelect" class="w-full px-2.5 py-1.5 rounded bg-surface-container-lowest text-xs text-on-surface border border-outline-variant/30">
+                    <option value="120">120s (2 min)</option>
+                    <option value="300">300s (5 min)</option>
+                    <option value="600">600s (10 min)</option>
+                    <option value="1800">1800s (30 min)</option>
+                    <option value="0">Never (keep resident)</option>
+                  </select>
+                </div>
+                <div class="space-y-1">
+                  <label class="font-mono text-[10px] uppercase tracking-wider text-outline block">Embedding Model</label>
+                  <div class="px-2.5 py-1.5 rounded bg-surface-container-lowest font-mono text-xs text-on-surface border border-outline-variant/30 truncate">embeddinggemma-2-Q8_0</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card C: Multimodal OCR & Media Limits -->
+            <div id="sec-ocr" class="p-5 rounded bg-surface-container border border-outline-variant/30 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-tertiary-fixed-dim text-[20px]">document_scanner</span>
+                  <span class="text-base font-semibold text-on-surface">Multimodal OCR &amp; Media Limits</span>
+                </div>
+                <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-tertiary/10 text-tertiary font-semibold">Tesseract + FFmpeg</span>
+              </div>
+
+              <div class="flex items-center justify-between p-3 rounded bg-surface-container-low border border-outline-variant/25">
+                <div>
+                  <div class="text-sm font-medium text-on-surface">Screenshot OCR</div>
+                  <div class="text-xs text-on-surface-variant">Extract searchable text from screenshots using Tesseract</div>
+                </div>
+                <input id="ocrEnabledInput" type="checkbox" class="w-4 h-4 cursor-pointer" />
+              </div>
+
+              <div class="flex items-center justify-between p-3 rounded bg-surface-container-low border border-outline-variant/25">
+                <div>
+                  <div class="text-sm font-medium text-on-surface">OCR All Images</div>
+                  <div class="text-xs text-on-surface-variant">Run OCR on every photo, not only screenshots</div>
+                </div>
+                <input id="ocrAllImagesInput" type="checkbox" class="w-4 h-4 cursor-pointer" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label class="font-mono text-[10px] uppercase tracking-wider text-outline block">OCR Languages</label>
+                  <input id="ocrLangsInput" type="text" value="tur+eng" class="w-full px-2.5 py-1.5 rounded bg-surface-container-lowest font-mono text-xs text-on-surface border border-outline-variant/30" />
+                </div>
+                <div class="space-y-1">
+                  <label class="font-mono text-[10px] uppercase tracking-wider text-outline block">Video Frame Interval (s)</label>
+                  <input id="videoIntervalInput" type="number" min="1" value="4" class="w-full px-2.5 py-1.5 rounded bg-surface-container-lowest font-mono text-xs text-on-surface border border-outline-variant/30" />
+                </div>
+                <div class="space-y-1">
+                  <label class="font-mono text-[10px] uppercase tracking-wider text-outline block">Max PDF Pages</label>
+                  <input id="pdfMaxPagesInput" type="number" min="1" value="30" class="w-full px-2.5 py-1.5 rounded bg-surface-container-lowest font-mono text-xs text-on-surface border border-outline-variant/30" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <label class="font-mono text-[10px] uppercase tracking-wider text-outline">Max File Size</label>
+                    <span id="maxSizeVal" class="font-mono text-xs text-primary">250 MB</span>
+                  </div>
+                  <input id="maxSizeRange" type="range" min="10" max="1000" value="250" class="w-full cursor-pointer mt-2" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Card D: Exclusions -->
+            <div id="sec-exclusions" class="p-5 rounded bg-surface-container border border-outline-variant/30 flex flex-col justify-between space-y-3">
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-error text-[20px]">shield</span>
+                    <span class="text-base font-semibold text-on-surface">Exclusions &amp; Regex Rules</span>
+                  </div>
+                  <span id="excludeRuleCount" class="font-mono text-[10px] px-2 py-0.5 rounded bg-surface-container-high text-outline">0 rules</span>
+                </div>
+                <p class="text-xs text-on-surface-variant">One regular expression per line. Matched files and directories are skipped during walks.</p>
+                <textarea id="excludePatternsInput" rows="7" spellcheck="false" class="w-full p-3 rounded bg-surface-container-lowest font-mono text-xs text-primary-fixed-dim border border-outline-variant/30 focus:outline-none focus:ring-1 focus:ring-primary resize-y"></textarea>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                <span class="text-outline uppercase text-[10px]">Add Preset:</span>
+                <button type="button" data-preset="(^|/)\.git(/|$)|(^|/)node_modules(/|$)|(^|/)target(/|$)" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Git &amp; Dev</button>
+                <button type="button" data-preset="(^|/)\.cache(/|$)|(^|/)__pycache__(/|$)|(^|/)\.venv(/|$)" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Cache &amp; Venv</button>
+                <button type="button" data-preset="\.iso$|\.tar\.gz$|\.img$" class="preset-btn px-2 py-1 rounded bg-surface-container-high text-on-surface hover:bg-surface-bright transition-colors">+ Archives &amp; ISOs</button>
+              </div>
+            </div>
           </div>
-        </div>
-        <button data-remove-idx="${i}" class="p-1 rounded text-outline hover:text-error hover:bg-surface-container transition-colors" title="Remove Folder">
-          <span class="material-symbols-outlined text-[16px]">delete</span>
-        </button>
+
+          <!-- Save Footer Bar (normal flow, never overlaps content) -->
+          <div class="p-4 rounded bg-surface-container-high border border-outline-variant/40 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs text-on-surface-variant">
+              <span class="material-symbols-outlined text-outline text-[18px]">info</span>
+              <span>Changes are persisted to <code class="font-mono text-primary">~/.config/semsearch/config.toml</code></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="revertSettingsBtn" type="button" class="px-3.5 py-1.5 rounded bg-surface-container text-on-surface hover:bg-surface-bright transition-colors font-mono text-xs border border-outline-variant/40">Revert Changes</button>
+              <button id="saveSettingsBtn" type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim transition-all font-mono text-xs font-semibold shadow-sm">
+                <span class="material-symbols-outlined text-[16px]">save</span>
+                <span>Save Settings</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
       </div>
-    `).join('');
-    list.querySelectorAll('[data-remove-idx]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.getAttribute('data-remove-idx'));
-        currentConfig.watch_dirs.splice(idx, 1);
-        renderFolders();
-      });
-    });
-  }
+    </main>
+  </div>
 
-  const addFolderBtn = document.getElementById('addFolderBtn');
-  const newFolderInput = document.getElementById('newFolderInput');
-  if (addFolderBtn && newFolderInput) {
-    addFolderBtn.addEventListener('click', () => {
-      const val = newFolderInput.value.trim();
-      if (!val || !currentConfig) return;
-      if (!currentConfig.watch_dirs.includes(val)) {
-        currentConfig.watch_dirs.push(val);
-        renderFolders();
+  <script>
+    (() => {
+      let currentConfig = null;
+      let activeKind = 'all';
+      let searchTimer = null;
+
+      function esc(s) {
+        return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
       }
-      newFolderInput.value = '';
-    });
-  }
 
-  const maxSizeRange = document.getElementById('maxSizeRange');
-  const maxSizeVal = document.getElementById('maxSizeVal');
-  if (maxSizeRange && maxSizeVal) {
-    maxSizeRange.addEventListener('input', () => {
-      maxSizeVal.textContent = maxSizeRange.value + ' MB';
-    });
-  }
-
-  const saveSettingsBtn = document.getElementById('saveSettingsBtn');
-  if (saveSettingsBtn) {
-    saveSettingsBtn.addEventListener('click', async () => {
-      if (!currentConfig) return;
-      const checkedRadio = document.querySelector('input[name="accel"]:checked');
-      if (checkedRadio) currentConfig.device = checkedRadio.value;
-      const idleSel = document.getElementById('idleUnloadSelect');
-      if (idleSel) currentConfig.idle_unload_secs = Number(idleSel.value) || 0;
-      const ocrCb = document.getElementById('ocrEnabledInput');
-      if (ocrCb) currentConfig.ocr_enabled = ocrCb.checked;
-      const ocrLangs = document.getElementById('ocrLangsInput');
-      if (ocrLangs) currentConfig.ocr_langs = ocrLangs.value.trim() || 'tur+eng';
-      const vidInt = document.getElementById('videoIntervalInput');
-      if (vidInt) currentConfig.video_frame_interval_secs = Math.max(1, Number(vidInt.value) || 4);
-      const pdfMax = document.getElementById('pdfMaxPagesInput');
-      if (pdfMax) currentConfig.pdf_max_pages = Math.max(1, Number(pdfMax.value) || 30);
-      if (maxSizeRange) currentConfig.max_file_size_mb = Math.max(1, Number(maxSizeRange.value) || 250);
-      const exc = document.getElementById('excludePatternsInput');
-      if (exc) currentConfig.exclude_patterns = exc.value.split('\n').map(s => s.trim()).filter(Boolean);
-
-      saveSettingsBtn.disabled = true;
-      try {
-        const resp = await fetch('/api/config', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(currentConfig),
+      // Sidebar navigation
+      document.querySelectorAll('.nav-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          document.querySelectorAll('.nav-link').forEach(l => {
+            l.classList.remove('bg-surface-container-high', 'text-primary', 'border-l-2', 'border-primary', 'font-medium');
+            l.classList.add('text-on-surface-variant');
+          });
+          link.classList.add('bg-surface-container-high', 'text-primary', 'border-l-2', 'border-primary', 'font-medium');
+          link.classList.remove('text-on-surface-variant');
+          const id = link.getAttribute('data-nav');
+          const target = document.getElementById(id);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (id === 'sec-search') document.getElementById('semanticQueryInput')?.focus();
         });
-        if (!resp.ok) throw new Error(await resp.text());
-        saveSettingsBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">check</span><span>Saved to config.toml!</span>';
-      } catch (err) {
-        saveSettingsBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">error</span><span>Save Failed</span>';
-        console.error(err);
-      } finally {
-        saveSettingsBtn.disabled = false;
-        setTimeout(() => {
-          saveSettingsBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">save</span><span>Save Settings &amp; Reload Daemon</span>';
-        }, 2200);
+      });
+
+      // Poll /status
+      async function loadStatus() {
+        try {
+          const r = await fetch('/status');
+          if (!r.ok) return;
+          const d = await r.json();
+          const s = d.stats || {};
+          document.getElementById('kpiFiles').textContent = (s.total_files ?? 0).toLocaleString();
+          document.getElementById('kpiSegments').textContent = (s.total_segments ?? 0).toLocaleString();
+
+          const errCount = s.error_files ?? 0;
+          const kpiErr = document.getElementById('kpiErrors');
+          const kpiErrSub = document.getElementById('kpiErrorsSub');
+          kpiErr.textContent = String(errCount);
+          if (errCount > 0) {
+            kpiErr.className = 'text-2xl font-bold text-error mt-2';
+            kpiErrSub.textContent = 'Files failed to decode';
+          } else {
+            kpiErr.className = 'text-2xl font-bold text-tertiary mt-2';
+            kpiErrSub.textContent = 'Clean pass';
+          }
+
+          const mb = ((s.db_size_bytes || 0) / 1048576).toFixed(1);
+          document.getElementById('kpiDbSize').textContent = `${mb} MB`;
+          document.getElementById('kpiDevice').textContent = d.device || 'Vulkan1';
+          document.getElementById('kpiPort').textContent = `127.0.0.1:${d.port || 47821}`;
+          document.getElementById('sidebarAddr').textContent = `127.0.0.1:${d.port || 47821}`;
+          document.getElementById('navDeviceBadge').textContent = d.device || 'Vulkan1';
+
+          const kinds = Object.entries(s.by_kind || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'No files indexed yet';
+          document.getElementById('kpiFilesSub').textContent = kinds;
+          document.getElementById('headerKindsSummary').textContent = kinds;
+        } catch {}
       }
-    });
-  }
 
-  async function triggerIndex(force) {
-    await fetch('/index', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ force }),
-    });
-  }
-  const startIndexingBtn = document.getElementById('startIndexingBtn');
-  if (startIndexingBtn) startIndexingBtn.addEventListener('click', () => triggerIndex(false));
-  const forceRescanBtn = document.getElementById('forceRescanBtn');
-  if (forceRescanBtn) forceRescanBtn.addEventListener('click', () => triggerIndex(true));
+      // Config load / render
+      async function loadConfig() {
+        try {
+          const r = await fetch('/api/config');
+          if (!r.ok) return;
+          currentConfig = await r.json();
+          renderFolders();
+          document.querySelectorAll('input[name="accel"]').forEach(radio => {
+            radio.checked = radio.value.toLowerCase() === (currentConfig.device || 'Vulkan1').toLowerCase();
+          });
+          document.getElementById('idleUnloadSelect').value = String(currentConfig.idle_unload_secs ?? 120);
+          document.getElementById('ocrEnabledInput').checked = !!currentConfig.ocr_enabled;
+          document.getElementById('ocrAllImagesInput').checked = !!currentConfig.ocr_all_images;
+          document.getElementById('ocrLangsInput').value = currentConfig.ocr_langs || 'tur+eng';
+          document.getElementById('videoIntervalInput').value = String(currentConfig.video_frame_interval_secs ?? 4);
+          document.getElementById('pdfMaxPagesInput').value = String(currentConfig.pdf_max_pages ?? 30);
 
-  const queryInput = document.getElementById('semanticQueryInput');
-  const resultsEl = document.getElementById('searchResultsContainer');
-  if (queryInput) {
-    queryInput.value = '';
-    queryInput.addEventListener('input', () => {
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(runSearch, 180);
-    });
-    queryInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') runSearch();
-      if (e.key === 'Escape') { queryInput.value = ''; if (resultsEl) resultsEl.innerHTML = ''; }
-    });
-  }
+          const maxSize = document.getElementById('maxSizeRange');
+          maxSize.value = String(currentConfig.max_file_size_mb ?? 250);
+          document.getElementById('maxSizeVal').textContent = `${maxSize.value} MB`;
 
-  async function runSearch() {
-    if (!queryInput || !resultsEl) return;
-    const q = queryInput.value.trim();
-    if (!q) { resultsEl.innerHTML = ''; return; }
-    const r = await fetch(`/search?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(activeKind)}&limit=25`);
-    const d = await r.json();
-    if (!d.results || !d.results.length) {
-      resultsEl.innerHTML = '<div class="p-space-md rounded bg-surface-container-low text-on-surface-variant">No matches found.</div>';
-      return;
-    }
-    window._hits = d.results;
-    resultsEl.innerHTML = `
-      <div class="flex items-center justify-between font-label-sm text-label-sm text-outline px-space-xs">
-        <span>Results: ${d.results.length} matches returned in <span class="text-tertiary">${d.took_ms} ms</span> (EmbeddingGemma 2)</span>
-      </div>
-    ` + d.results.map((h, i) => `
-      <div class="group p-space-md rounded bg-surface-container-low hover:bg-surface-container transition-all shadow-sm space-y-space-sm">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-space-sm min-w-0">
-            <span class="font-code-sm text-code-sm text-on-surface font-semibold truncate">${esc(h.file_name)}</span>
-            <span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">${h.kind} · ${h.segment_kind}</span>
+          const exc = document.getElementById('excludePatternsInput');
+          const rules = currentConfig.exclude_patterns || [];
+          exc.value = rules.join('\n');
+          document.getElementById('excludeRuleCount').textContent = `${rules.length} rules`;
+        } catch (e) {
+          console.error('Failed to load config', e);
+        }
+      }
+
+      function renderFolders() {
+        const list = document.getElementById('watchedFoldersList');
+        const dirs = (currentConfig && currentConfig.watch_dirs) || [];
+        document.getElementById('folderCountBadge').textContent = `${dirs.length} paths`;
+        document.getElementById('navFolderCount').textContent = `${dirs.length} paths`;
+
+        list.innerHTML = dirs.map((dir, i) => `
+          <div class="flex items-center justify-between p-2.5 rounded bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/20 transition-colors">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="material-symbols-outlined text-outline text-[18px]">folder</span>
+              <span class="font-mono text-xs text-on-surface truncate">${esc(dir)}</span>
+            </div>
+            <button type="button" data-remove-idx="${i}" class="p-1 rounded text-outline hover:text-error hover:bg-surface-container transition-colors" title="Remove Folder">
+              <span class="material-symbols-outlined text-[16px]">delete</span>
+            </button>
           </div>
-          <div class="flex items-center gap-space-sm">
-            <span class="font-code-sm text-code-sm px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold">${Math.round(Math.min(1, Math.max(0, h.score))*100)}%</span>
-            <button onclick="window._openHit(${i})" class="px-2 py-1 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-xs">Open</button>
+        `).join('');
+
+        list.querySelectorAll('[data-remove-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-remove-idx'));
+            currentConfig.watch_dirs.splice(idx, 1);
+            renderFolders();
+          });
+        });
+      }
+
+      document.getElementById('addFolderBtn').addEventListener('click', () => {
+        const inp = document.getElementById('newFolderInput');
+        const val = inp.value.trim();
+        if (!val || !currentConfig) return;
+        if (!currentConfig.watch_dirs.includes(val)) {
+          currentConfig.watch_dirs.push(val);
+          renderFolders();
+        }
+        inp.value = '';
+      });
+
+      document.getElementById('maxSizeRange').addEventListener('input', (e) => {
+        document.getElementById('maxSizeVal').textContent = `${e.target.value} MB`;
+      });
+
+      document.getElementById('excludePatternsInput').addEventListener('input', (e) => {
+        const count = e.target.value.split('\n').map(s => s.trim()).filter(Boolean).length;
+        document.getElementById('excludeRuleCount').textContent = `${count} rules`;
+      });
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const exc = document.getElementById('excludePatternsInput');
+          const existing = new Set(exc.value.split('\n').map(s => s.trim()).filter(Boolean));
+          for (const pat of btn.getAttribute('data-preset').split('|')) {
+            existing.add(pat);
+          }
+          const arr = Array.from(existing);
+          exc.value = arr.join('\n');
+          document.getElementById('excludeRuleCount').textContent = `${arr.length} rules`;
+        });
+      });
+
+      document.getElementById('revertSettingsBtn').addEventListener('click', loadConfig);
+
+      document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
+        if (!currentConfig) return;
+        const btn = document.getElementById('saveSettingsBtn');
+        const checkedRadio = document.querySelector('input[name="accel"]:checked');
+        if (checkedRadio) currentConfig.device = checkedRadio.value;
+        currentConfig.idle_unload_secs = Number(document.getElementById('idleUnloadSelect').value) || 0;
+        currentConfig.ocr_enabled = document.getElementById('ocrEnabledInput').checked;
+        currentConfig.ocr_all_images = document.getElementById('ocrAllImagesInput').checked;
+        currentConfig.ocr_langs = document.getElementById('ocrLangsInput').value.trim() || 'tur+eng';
+        currentConfig.video_frame_interval_secs = Math.max(1, Number(document.getElementById('videoIntervalInput').value) || 4);
+        currentConfig.pdf_max_pages = Math.max(1, Number(document.getElementById('pdfMaxPagesInput').value) || 30);
+        currentConfig.max_file_size_mb = Math.max(1, Number(document.getElementById('maxSizeRange').value) || 250);
+        currentConfig.exclude_patterns = document.getElementById('excludePatternsInput').value.split('\n').map(s => s.trim()).filter(Boolean);
+
+        btn.disabled = true;
+        try {
+          const resp = await fetch('/api/config', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(currentConfig),
+          });
+          if (!resp.ok) throw new Error(await resp.text());
+          btn.innerHTML = '<span class="material-symbols-outlined text-[16px]">check</span><span>Saved!</span>';
+          loadStatus();
+        } catch (err) {
+          btn.innerHTML = '<span class="material-symbols-outlined text-[16px]">error</span><span>Save Failed</span>';
+          console.error(err);
+        } finally {
+          btn.disabled = false;
+          setTimeout(() => {
+            btn.innerHTML = '<span class="material-symbols-outlined text-[16px]">save</span><span>Save Settings</span>';
+          }, 2000);
+        }
+      });
+
+      // Indexing triggers
+      async function triggerIndex(force) {
+        const icon = document.getElementById('syncIcon');
+        icon.classList.add('animate-spin');
+        try {
+          await fetch('/index', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ force }),
+          });
+        } finally {
+          setTimeout(() => icon.classList.remove('animate-spin'), 1500);
+        }
+      }
+      document.getElementById('startIndexingBtn').addEventListener('click', () => triggerIndex(false));
+      document.getElementById('forceRescanBtn').addEventListener('click', () => triggerIndex(true));
+
+      // Kind filter pills
+      document.querySelectorAll('.kind-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          activeKind = pill.getAttribute('data-kind') || 'all';
+          document.querySelectorAll('.kind-pill').forEach(p => {
+            p.classList.remove('bg-primary-container', 'text-on-primary-container', 'font-semibold');
+            p.classList.add('bg-surface-container-high', 'text-on-surface-variant');
+          });
+          pill.classList.add('bg-primary-container', 'text-on-primary-container', 'font-semibold');
+          pill.classList.remove('bg-surface-container-high', 'text-on-surface-variant');
+          runSearch();
+        });
+      });
+
+      // Search
+      const queryInput = document.getElementById('semanticQueryInput');
+      const limitSelect = document.getElementById('limitSelect');
+      const resultsEl = document.getElementById('searchResultsContainer');
+
+      queryInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(runSearch, 180);
+      });
+      queryInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runSearch();
+        if (e.key === 'Escape') {
+          queryInput.value = '';
+          resultsEl.innerHTML = '';
+        }
+      });
+      limitSelect.addEventListener('change', runSearch);
+
+      function formatLoc(h) {
+        if (h.kind === 'pdf' && h.loc != null) return `p. ${Math.round(h.loc)}`;
+        if ((h.kind === 'video' || h.kind === 'audio') && h.loc != null) {
+          const sec = Math.max(0, Math.floor(h.loc));
+          return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        }
+        if (h.kind === 'obsidian' && h.vault_name) return `Obsidian · ${h.vault_name}`;
+        return null;
+      }
+
+      async function runSearch() {
+        const q = queryInput.value.trim();
+        if (!q) {
+          resultsEl.innerHTML = '';
+          return;
+        }
+        const limit = Number(limitSelect.value) || 25;
+        const r = await fetch(`/search?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(activeKind)}&limit=${limit}`);
+        if (!r.ok) return;
+        const d = await r.json();
+        if (!d.results || !d.results.length) {
+          resultsEl.innerHTML = '<div class="p-4 rounded bg-surface-container-low border border-outline-variant/25 text-xs text-on-surface-variant">No multimodal matches found.</div>';
+          return;
+        }
+        window._hits = d.results;
+        resultsEl.innerHTML = `
+          <div class="flex items-center justify-between font-mono text-[11px] text-outline px-1">
+            <span>${d.results.length} matches (${d.strong_count} strong, ${d.weak_count} weaker) in <span class="text-tertiary">${d.took_ms} ms</span></span>
+            <span>EmbeddingGemma 2 · Hybrid Z-Score + FTS5</span>
           </div>
-        </div>
-        <div class="font-code-sm text-[11px] text-outline truncate">${esc(h.path)}</div>
-        <div class="p-space-sm rounded bg-surface-container-lowest font-code-sm text-code-sm text-on-surface-variant whitespace-pre-wrap">${esc(h.excerpt || '')}</div>
-      </div>
-    `).join('');
-  }
+        ` + d.results.map((h, i) => {
+          const loc = formatLoc(h);
+          const simText = h.cosine != null
+            ? `${Math.round(Math.max(0, Math.min(1, h.cosine)) * 100)}% cos`
+            : 'FTS match';
+          const zText = h.z_score != null ? `z=${h.z_score.toFixed(2)}` : '';
+          return `
+            <div class="p-4 rounded bg-surface-container-low hover:bg-surface-container border border-outline-variant/25 transition-colors space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-mono text-xs text-on-surface font-semibold truncate">${esc(h.file_name)}</span>
+                  <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant">${esc(h.kind)} · ${esc(h.segment_kind)}</span>
+                  ${loc ? `<span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary">${esc(loc)}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-primary/10 text-primary">${simText}${zText ? ' · ' + zText : ''}</span>
+                  <button type="button" onclick="window._copyPath(${i})" class="px-2 py-1 rounded bg-surface-container-high hover:bg-surface-bright text-[11px] font-mono text-on-surface-variant">Copy</button>
+                  <button type="button" onclick="window._openHit(${i})" class="px-2.5 py-1 rounded bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim text-[11px] font-mono font-semibold">Open</button>
+                </div>
+              </div>
+              <div class="font-mono text-[11px] text-outline truncate">${esc(h.path)}</div>
+              ${h.excerpt ? `<div class="p-2.5 rounded bg-surface-container-lowest font-mono text-xs text-on-surface-variant whitespace-pre-wrap max-h-32 overflow-y-auto">${esc(h.excerpt)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
 
-  window._openHit = async (i) => {
-    const h = window._hits[i];
-    await fetch('/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(h) });
-  };
+      window._openHit = async (i) => {
+        const h = window._hits[i];
+        await fetch('/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(h) });
+      };
+      window._copyPath = async (i) => {
+        const h = window._hits[i];
+        if (navigator.clipboard) await navigator.clipboard.writeText(h.path);
+      };
 
-  function esc(s) {
-    return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  }
-
-  loadStatus();
-  loadConfig();
-  setInterval(loadStatus, 3000);
-})();
-</script></main></div></body></html>
+      loadStatus();
+      loadConfig();
+      setInterval(loadStatus, 3000);
+    })();
+  </script>
+</body>
+</html>
