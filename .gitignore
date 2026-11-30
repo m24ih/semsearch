@@ -62,3 +62,8 @@ token*
 # Node / Extension
 node_modules/
 
+# Rust
+target/
+worker/semsearch-worker
+
+

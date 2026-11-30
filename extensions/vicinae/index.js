@@ -34,6 +34,7 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 var import_api = require("@raycast/api");
+var fs2 = __toESM(require("fs"));
 var path2 = __toESM(require("path"));
 var import_react = require("react");
 
@@ -44,170 +45,138 @@ var os = __toESM(require("os"));
 var path = __toESM(require("path"));
 var import_util = require("util");
 var execFileAsync = (0, import_util.promisify)(import_child_process.execFile);
-function resolveCliCommand() {
+var DAEMON_URL = process.env.SEMSEARCH_URL || "http://127.0.0.1:47821";
+function resolveCliBinary() {
   const homeDir = os.homedir();
-  const localBin = path.join(homeDir, ".local", "bin", "krunner-semantic-search");
-  if (fs.existsSync(localBin)) {
-    return { command: localBin, baseArgs: [] };
+  const candidates = [
+    path.join(homeDir, ".local", "bin", "semsearch"),
+    path.resolve(__dirname, "..", "..", "target", "release", "semsearch"),
+    path.resolve(__dirname, "..", "..", "target", "debug", "semsearch")
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      return p;
+    }
   }
-  const installedVenv = path.join(homeDir, ".local", "share", "krunner-semantic", "venv", "bin", "krunner-semantic-search");
-  if (fs.existsSync(installedVenv)) {
-    return { command: installedVenv, baseArgs: [] };
-  }
-  const projectRoot = path.resolve(__dirname, "..");
-  const repoVenvBin = path.join(projectRoot, "..", "..", ".venv", "bin", "krunner-semantic-search");
-  if (fs.existsSync(repoVenvBin)) {
-    return { command: repoVenvBin, baseArgs: [] };
-  }
-  const repoVenvPython = path.join(projectRoot, "..", "..", ".venv", "bin", "python3");
-  if (fs.existsSync(repoVenvPython)) {
-    return {
-      command: repoVenvPython,
-      baseArgs: ["-m", "krunner_semantic.cli"]
-    };
-  }
-  return {
-    command: "krunner-semantic-search",
-    baseArgs: []
-  };
+  return "semsearch";
 }
-async function searchSemantic(query, limit = 20) {
+async function searchSemantic(query, kind = "all", limit = 30) {
   const trimmed = query.trim();
   if (!trimmed) {
-    return [];
+    return { query: "", results: [], strong_count: 0, weak_count: 0, took_ms: 0 };
   }
-  const { command, baseArgs } = resolveCliCommand();
-  const args = [...baseArgs, "-q", trimmed, "-l", String(limit), "--json"];
   try {
-    const { stdout, stderr } = await execFileAsync(command, args, {
-      timeout: 1e4,
-      maxBuffer: 10 * 1024 * 1024,
-      env: {
-        ...process.env,
-        PYTHONUNBUFFERED: "1"
-      }
-    });
-    if (stderr && stderr.trim().length > 0) {
-      console.warn("CLI stderr:", stderr);
+    const url = `${DAEMON_URL}/search?q=${encodeURIComponent(trimmed)}&kind=${encodeURIComponent(kind)}&limit=${limit}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6e3);
+    const resp = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (resp.ok) {
+      return await resp.json();
     }
-    const trimmedOut = stdout.trim();
-    if (!trimmedOut) {
-      return [];
-    }
-    const parsed = JSON.parse(trimmedOut);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.map((item) => ({
-      file_path: String(item.file_path || ""),
-      score: Number(item.score || 0),
-      percentage: Number(item.percentage ?? Math.round(Number(item.score || 0) * 100)),
-      snippet: String(item.snippet || ""),
-      chunk_id: Number(item.chunk_id || 0),
-      mtime: Number(item.mtime || 0)
-    }));
-  } catch (error) {
-    if (command !== "python3") {
-      try {
-        const fallbackCmd = "python3";
-        const fallbackArgs = ["-m", "krunner_semantic.cli", "-q", trimmed, "-l", String(limit), "--json"];
-        const { stdout } = await execFileAsync(fallbackCmd, fallbackArgs, {
-          timeout: 1e4,
-          maxBuffer: 10 * 1024 * 1024
-        });
-        const parsed = JSON.parse(stdout.trim());
-        if (Array.isArray(parsed)) {
-          return parsed.map((item) => ({
-            file_path: String(item.file_path || ""),
-            score: Number(item.score || 0),
-            percentage: Number(item.percentage ?? Math.round(Number(item.score || 0) * 100)),
-            snippet: String(item.snippet || ""),
-            chunk_id: Number(item.chunk_id || 0),
-            mtime: Number(item.mtime || 0)
-          }));
-        }
-      } catch (innerError) {
-        console.error("Fallback search failed:", innerError);
-      }
-    }
-    console.error("Semantic search failed:", error);
-    throw error;
+  } catch {
   }
+  const bin = resolveCliBinary();
+  const { stdout } = await execFileAsync(
+    bin,
+    ["search", trimmed, "--kind", kind, "--limit", String(limit), "--json"],
+    { timeout: 15e3, maxBuffer: 10 * 1024 * 1024 }
+  );
+  return JSON.parse(stdout.trim());
+}
+async function openSearchHit(hit) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3e3);
+    const resp = await fetch(`${DAEMON_URL}/open`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path: hit.path,
+        kind: hit.kind,
+        loc: hit.loc,
+        vault_name: hit.vault_name,
+        open_uri: hit.open_uri
+      }),
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (resp.ok) {
+      return;
+    }
+  } catch {
+  }
+  const bin = resolveCliBinary();
+  const args = ["open", hit.path];
+  if (hit.loc != null) {
+    args.push("--loc", String(hit.loc));
+  }
+  if (hit.vault_name) {
+    args.push("--vault", hit.vault_name);
+  }
+  await execFileAsync(bin, args, { timeout: 5e3 });
 }
 
 // src/index.tsx
 var import_jsx_runtime = require("react/jsx-runtime");
-function getFileIcon(filePath) {
-  const ext = path2.extname(filePath).toLowerCase();
-  switch (ext) {
-    case ".pdf":
-      return import_api.Icon.Book;
-    case ".md":
-    case ".markdown":
-    case ".txt":
-    case ".org":
-    case ".rst":
+function getKindIcon(kind) {
+  switch (kind) {
+    case "obsidian":
       return import_api.Icon.Document;
-    case ".py":
-    case ".js":
-    case ".jsx":
-    case ".ts":
-    case ".tsx":
-    case ".rs":
-    case ".cpp":
-    case ".c":
-    case ".h":
-    case ".hpp":
-    case ".java":
-    case ".kt":
-    case ".go":
-    case ".sh":
-    case ".bash":
-    case ".html":
-    case ".css":
-    case ".json":
-    case ".yaml":
-    case ".yml":
-    case ".toml":
-      return import_api.Icon.Code;
-    case ".png":
-    case ".jpg":
-    case ".jpeg":
-    case ".webp":
-    case ".gif":
-    case ".svg":
-    case ".bmp":
+    case "image":
       return import_api.Icon.Image;
-    case ".mp4":
-    case ".mkv":
-    case ".mov":
-    case ".avi":
-    case ".webm":
+    case "video":
       return import_api.Icon.Video;
+    case "audio":
+      return import_api.Icon.Music;
+    case "pdf":
+      return import_api.Icon.Book;
+    case "code":
+      return import_api.Icon.Code;
     default:
-      return import_api.Icon.Document;
+      return import_api.Icon.TextDocument;
   }
 }
-function buildDetailMarkdown(item) {
-  const fileName = path2.basename(item.file_path);
-  const formattedScore = `${item.percentage}% match (score: ${item.score.toFixed(3)})`;
-  const mtimeDate = item.mtime > 0 ? new Date(item.mtime * 1e3).toLocaleString() : "Unknown";
-  return `
-# ${fileName}
-
-**Path**: \`${item.file_path}\`  
-**Match Confidence**: ${formattedScore}  
-**Last Modified**: ${mtimeDate}
-
----
-
-### Snippet / Excerpt
-${item.snippet || "_No snippet preview available._"}
-`;
+function formatLocationBadge(hit) {
+  if (hit.kind === "pdf" && hit.loc != null) {
+    return `p. ${Math.round(hit.loc)}`;
+  }
+  if ((hit.kind === "video" || hit.kind === "audio") && hit.loc != null) {
+    const sec = Math.max(0, Math.floor(hit.loc));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+  if (hit.kind === "obsidian" && hit.vault_name) {
+    return `Obsidian \xB7 ${hit.vault_name}`;
+  }
+  if (hit.segment_kind === "ocr") {
+    return "OCR";
+  }
+  return void 0;
+}
+function buildDetailMarkdown(hit) {
+  const loc = formatLocationBadge(hit);
+  const parts = [`# ${hit.file_name}`];
+  if (hit.thumb_path && fs2.existsSync(hit.thumb_path)) {
+    parts.push(`![preview](file://${hit.thumb_path})`);
+  }
+  parts.push(`**Path:** \`${hit.path}\``);
+  if (loc) {
+    parts.push(`**Location:** ${loc}`);
+  }
+  if (hit.z_score != null) {
+    parts.push(`**Match:** z=${hit.z_score.toFixed(2)} (score ${hit.score.toFixed(3)})`);
+  }
+  parts.push("---");
+  parts.push(hit.excerpt ? hit.excerpt : "_No text excerpt._");
+  return parts.join("\n\n");
 }
 function Command() {
   const [searchText, setSearchText] = (0, import_react.useState)("");
+  const [kindFilter, setKindFilter] = (0, import_react.useState)("all");
   const [results, setResults] = (0, import_react.useState)([]);
+  const [tookMs, setTookMs] = (0, import_react.useState)(0);
   const [isLoading, setIsLoading] = (0, import_react.useState)(false);
   const timerRef = (0, import_react.useRef)(null);
   (0, import_react.useEffect)(() => {
@@ -223,8 +192,9 @@ function Command() {
     setIsLoading(true);
     timerRef.current = setTimeout(async () => {
       try {
-        const items = await searchSemantic(trimmed, 25);
-        setResults(items);
+        const resp = await searchSemantic(trimmed, kindFilter, 30);
+        setResults(resp.results);
+        setTookMs(resp.took_ms);
       } catch (err) {
         (0, import_api.showToast)({
           style: import_api.Toast.Style.Failure,
@@ -234,91 +204,115 @@ function Command() {
       } finally {
         setIsLoading(false);
       }
-    }, 150);
+    }, 120);
     return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
     };
-  }, [searchText]);
+  }, [searchText, kindFilter]);
+  const strongHits = results.filter((r) => r.strong);
+  const weakHits = results.filter((r) => !r.strong);
+  const renderItem = (hit, idx) => {
+    const badge = formatLocationBadge(hit);
+    const accessories = [];
+    if (badge) {
+      accessories.push({ text: badge });
+    }
+    accessories.push({
+      text: `${Math.round(Math.min(1, Math.max(0, hit.score)) * 100)}%`,
+      tooltip: hit.z_score != null ? `z-score: ${hit.z_score.toFixed(2)}` : void 0
+    });
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      import_api.List.Item,
+      {
+        title: hit.file_name,
+        subtitle: path2.dirname(hit.path),
+        icon: getKindIcon(hit.kind),
+        accessories,
+        detail: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_api.List.Item.Detail,
+          {
+            markdown: buildDetailMarkdown(hit),
+            metadata: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.List.Item.Detail.Metadata, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Label, { title: "Type", text: hit.kind.toUpperCase() }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Label, { title: "Modality", text: hit.modality }),
+              badge && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Label, { title: "Location", text: badge }),
+              hit.mtime > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                import_api.List.Item.Detail.Metadata.Label,
+                {
+                  title: "Modified",
+                  text: new Date(hit.mtime * 1e3).toLocaleString()
+                }
+              )
+            ] })
+          }
+        ),
+        actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.ActionPanel, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.ActionPanel.Section, { title: "Open", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              import_api.Action,
+              {
+                title: badge ? `Open at ${badge}` : "Open",
+                icon: import_api.Icon.ArrowRight,
+                onAction: async () => {
+                  try {
+                    await openSearchHit(hit);
+                  } catch (e) {
+                    (0, import_api.showToast)({ style: import_api.Toast.Style.Failure, title: "Open failed", message: String(e) });
+                  }
+                }
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.Action.Open, { title: "Open File Normally", target: hit.path }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.Action.ShowInFinder, { title: "Show in File Manager", path: hit.path })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.ActionPanel.Section, { title: "Clipboard", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.Action.CopyToClipboard, { title: "Copy File Path", content: hit.path }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.Action.CopyToClipboard, { title: "Copy Excerpt", content: hit.excerpt })
+          ] })
+        ] })
+      },
+      `${hit.file_id}-${hit.segment_id}-${idx}`
+    );
+  };
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
     import_api.List,
     {
       isShowingDetail: true,
       isLoading,
-      searchBarPlaceholder: "Search documents and files by meaning...",
+      searchBarPlaceholder: "Search photos, videos, audio, PDFs, Obsidian notes...",
       onSearchTextChange: setSearchText,
+      searchBarAccessory: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        import_api.List.Dropdown,
+        {
+          tooltip: "Filter by file type",
+          value: kindFilter,
+          onChange: (val) => setKindFilter(val),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "All Types", value: "all" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "Obsidian Notes", value: "obsidian" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "Photos & Screenshots", value: "image" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "Videos", value: "video" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "Audio", value: "audio" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "PDFs", value: "pdf" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "Documents", value: "document" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Dropdown.Item, { title: "Code", value: "code" })
+          ]
+        }
+      ),
       throttle: true,
       children: results.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
         import_api.List.EmptyView,
         {
           icon: import_api.Icon.MagnifyingGlass,
-          title: searchText.trim() ? "No semantic matches found" : "Semantic File Search",
-          description: searchText.trim() ? "Try rephrasing your search query or concepts." : "Type keywords, phrases, or conceptual queries to search local indexed files."
+          title: searchText.trim() ? "No multimodal matches found" : "Local Semantic Search (v2)",
+          description: searchText.trim() ? "Try different words or switch the category filter." : "100% local EmbeddingGemma 2 search across images, videos, audio, PDFs, screenshots (OCR) & Obsidian."
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Section, { title: `Results (${results.length})`, children: results.map((item, index) => {
-        const fileName = path2.basename(item.file_path);
-        const dirName = path2.dirname(item.file_path);
-        return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_api.List.Item,
-          {
-            title: fileName,
-            subtitle: dirName,
-            icon: getFileIcon(item.file_path),
-            accessories: [
-              {
-                text: `${item.percentage}%`,
-                tooltip: `Score: ${item.score.toFixed(3)}`
-              }
-            ],
-            detail: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              import_api.List.Item.Detail,
-              {
-                markdown: buildDetailMarkdown(item),
-                metadata: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.List.Item.Detail.Metadata, { children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Label, { title: "File Name", text: fileName }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Label, { title: "Path", text: item.file_path }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Separator, {}),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Label, { title: "Score", text: `${item.percentage}%` }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Item.Detail.Metadata.Label, { title: "Raw Score", text: item.score.toFixed(4) }),
-                  item.mtime > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                    import_api.List.Item.Detail.Metadata.Label,
-                    {
-                      title: "Modified",
-                      text: new Date(item.mtime * 1e3).toLocaleString()
-                    }
-                  )
-                ] })
-              }
-            ),
-            actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.ActionPanel, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.ActionPanel.Section, { title: "File Actions", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.Action.Open, { title: "Open File", target: item.file_path }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.Action.ShowInFinder, { title: "Show in File Manager", path: item.file_path })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_api.ActionPanel.Section, { title: "Clipboard", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  import_api.Action.CopyToClipboard,
-                  {
-                    title: "Copy File Path",
-                    content: item.file_path,
-                    shortcut: { modifiers: ["cmd"], key: "c" }
-                  }
-                ),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  import_api.Action.CopyToClipboard,
-                  {
-                    title: "Copy Snippet",
-                    content: item.snippet,
-                    shortcut: { modifiers: ["cmd", "shift"], key: "c" }
-                  }
-                )
-              ] })
-            ] })
-          },
-          `${item.file_path}-${item.chunk_id || index}`
-        );
-      }) })
+      ) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        strongHits.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Section, { title: `Matches (${strongHits.length}) \xB7 ${tookMs} ms`, children: strongHits.map(renderItem) }),
+        weakHits.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_api.List.Section, { title: `Weaker (${weakHits.length})`, children: weakHits.map(renderItem) })
+      ] })
     }
   );
 }

@@ -1,90 +1,74 @@
 import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
+import * as fs from "fs";
 import * as path from "path";
 import { useEffect, useRef, useState } from "react";
-import { searchSemantic } from "./client";
-import { SearchResult } from "./types";
+import { openSearchHit, searchSemantic } from "./client";
+import { FileKind, SearchHit } from "./types";
 
-/**
- * Returns an appropriate icon based on file extension.
- */
-function getFileIcon(filePath: string): Icon {
-  const ext = path.extname(filePath).toLowerCase();
-
-  switch (ext) {
-    case ".pdf":
-      return Icon.Book;
-    case ".md":
-    case ".markdown":
-    case ".txt":
-    case ".org":
-    case ".rst":
+function getKindIcon(kind: FileKind): Icon {
+  switch (kind) {
+    case "obsidian":
       return Icon.Document;
-    case ".py":
-    case ".js":
-    case ".jsx":
-    case ".ts":
-    case ".tsx":
-    case ".rs":
-    case ".cpp":
-    case ".c":
-    case ".h":
-    case ".hpp":
-    case ".java":
-    case ".kt":
-    case ".go":
-    case ".sh":
-    case ".bash":
-    case ".html":
-    case ".css":
-    case ".json":
-    case ".yaml":
-    case ".yml":
-    case ".toml":
-      return Icon.Code;
-    case ".png":
-    case ".jpg":
-    case ".jpeg":
-    case ".webp":
-    case ".gif":
-    case ".svg":
-    case ".bmp":
+    case "image":
       return Icon.Image;
-    case ".mp4":
-    case ".mkv":
-    case ".mov":
-    case ".avi":
-    case ".webm":
+    case "video":
       return Icon.Video;
+    case "audio":
+      return Icon.Music;
+    case "pdf":
+      return Icon.Book;
+    case "code":
+      return Icon.Code;
     default:
-      return Icon.Document;
+      return Icon.TextDocument;
   }
 }
 
-/**
- * Build rich markdown content for the Detail view pane.
- */
-function buildDetailMarkdown(item: SearchResult): string {
-  const fileName = path.basename(item.file_path);
-  const formattedScore = `${item.percentage}% match (score: ${item.score.toFixed(3)})`;
-  const mtimeDate = item.mtime > 0 ? new Date(item.mtime * 1000).toLocaleString() : "Unknown";
+function formatLocationBadge(hit: SearchHit): string | undefined {
+  if (hit.kind === "pdf" && hit.loc != null) {
+    return `p. ${Math.round(hit.loc)}`;
+  }
+  if ((hit.kind === "video" || hit.kind === "audio") && hit.loc != null) {
+    const sec = Math.max(0, Math.floor(hit.loc));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+  if (hit.kind === "obsidian" && hit.vault_name) {
+    return `Obsidian · ${hit.vault_name}`;
+  }
+  if (hit.segment_kind === "ocr") {
+    return "OCR";
+  }
+  return undefined;
+}
 
-  return `
-# ${fileName}
+function buildDetailMarkdown(hit: SearchHit): string {
+  const loc = formatLocationBadge(hit);
+  const parts: string[] = [`# ${hit.file_name}`];
 
-**Path**: \`${item.file_path}\`  
-**Match Confidence**: ${formattedScore}  
-**Last Modified**: ${mtimeDate}
+  if (hit.thumb_path && fs.existsSync(hit.thumb_path)) {
+    parts.push(`![preview](file://${hit.thumb_path})`);
+  }
 
----
+  parts.push(`**Path:** \`${hit.path}\``);
+  if (loc) {
+    parts.push(`**Location:** ${loc}`);
+  }
+  if (hit.z_score != null) {
+    parts.push(`**Match:** z=${hit.z_score.toFixed(2)} (score ${hit.score.toFixed(3)})`);
+  }
+  parts.push("---");
+  parts.push(hit.excerpt ? hit.excerpt : "_No text excerpt._");
 
-### Snippet / Excerpt
-${item.snippet || "_No snippet preview available._"}
-`;
+  return parts.join("\n\n");
 }
 
 export default function Command() {
   const [searchText, setSearchText] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [kindFilter, setKindFilter] = useState<FileKind | "all">("all");
+  const [results, setResults] = useState<SearchHit[]>([]);
+  const [tookMs, setTookMs] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -93,7 +77,6 @@ export default function Command() {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
-
     if (!trimmed) {
       setResults([]);
       setIsLoading(false);
@@ -103,8 +86,9 @@ export default function Command() {
     setIsLoading(true);
     timerRef.current = setTimeout(async () => {
       try {
-        const items = await searchSemantic(trimmed, 25);
-        setResults(items);
+        const resp = await searchSemantic(trimmed, kindFilter, 30);
+        setResults(resp.results);
+        setTookMs(resp.took_ms);
       } catch (err: any) {
         showToast({
           style: Toast.Style.Failure,
@@ -114,95 +98,128 @@ export default function Command() {
       } finally {
         setIsLoading(false);
       }
-    }, 150);
+    }, 120);
 
     return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
     };
-  }, [searchText]);
+  }, [searchText, kindFilter]);
+
+  const strongHits = results.filter((r) => r.strong);
+  const weakHits = results.filter((r) => !r.strong);
+
+  const renderItem = (hit: SearchHit, idx: number) => {
+    const badge = formatLocationBadge(hit);
+    const accessories: List.Item.Accessory[] = [];
+    if (badge) {
+      accessories.push({ text: badge });
+    }
+    accessories.push({
+      text: `${Math.round(Math.min(1, Math.max(0, hit.score)) * 100)}%`,
+      tooltip: hit.z_score != null ? `z-score: ${hit.z_score.toFixed(2)}` : undefined,
+    });
+
+    return (
+      <List.Item
+        key={`${hit.file_id}-${hit.segment_id}-${idx}`}
+        title={hit.file_name}
+        subtitle={path.dirname(hit.path)}
+        icon={getKindIcon(hit.kind)}
+        accessories={accessories}
+        detail={
+          <List.Item.Detail
+            markdown={buildDetailMarkdown(hit)}
+            metadata={
+              <List.Item.Detail.Metadata>
+                <List.Item.Detail.Metadata.Label title="Type" text={hit.kind.toUpperCase()} />
+                <List.Item.Detail.Metadata.Label title="Modality" text={hit.modality} />
+                {badge && <List.Item.Detail.Metadata.Label title="Location" text={badge} />}
+                {hit.mtime > 0 && (
+                  <List.Item.Detail.Metadata.Label
+                    title="Modified"
+                    text={new Date(hit.mtime * 1000).toLocaleString()}
+                  />
+                )}
+              </List.Item.Detail.Metadata>
+            }
+          />
+        }
+        actions={
+          <ActionPanel>
+            <ActionPanel.Section title="Open">
+              <Action
+                title={badge ? `Open at ${badge}` : "Open"}
+                icon={Icon.ArrowRight}
+                onAction={async () => {
+                  try {
+                    await openSearchHit(hit);
+                  } catch (e: any) {
+                    showToast({ style: Toast.Style.Failure, title: "Open failed", message: String(e) });
+                  }
+                }}
+              />
+              <Action.Open title="Open File Normally" target={hit.path} />
+              <Action.ShowInFinder title="Show in File Manager" path={hit.path} />
+            </ActionPanel.Section>
+            <ActionPanel.Section title="Clipboard">
+              <Action.CopyToClipboard title="Copy File Path" content={hit.path} />
+              <Action.CopyToClipboard title="Copy Excerpt" content={hit.excerpt} />
+            </ActionPanel.Section>
+          </ActionPanel>
+        }
+      />
+    );
+  };
 
   return (
     <List
       isShowingDetail
       isLoading={isLoading}
-      searchBarPlaceholder="Search documents and files by meaning..."
+      searchBarPlaceholder="Search photos, videos, audio, PDFs, Obsidian notes..."
       onSearchTextChange={setSearchText}
+      searchBarAccessory={
+        <List.Dropdown
+          tooltip="Filter by file type"
+          value={kindFilter}
+          onChange={(val) => setKindFilter(val as FileKind | "all")}
+        >
+          <List.Dropdown.Item title="All Types" value="all" />
+          <List.Dropdown.Item title="Obsidian Notes" value="obsidian" />
+          <List.Dropdown.Item title="Photos & Screenshots" value="image" />
+          <List.Dropdown.Item title="Videos" value="video" />
+          <List.Dropdown.Item title="Audio" value="audio" />
+          <List.Dropdown.Item title="PDFs" value="pdf" />
+          <List.Dropdown.Item title="Documents" value="document" />
+          <List.Dropdown.Item title="Code" value="code" />
+        </List.Dropdown>
+      }
       throttle
     >
       {results.length === 0 ? (
         <List.EmptyView
           icon={Icon.MagnifyingGlass}
-          title={searchText.trim() ? "No semantic matches found" : "Semantic File Search"}
+          title={searchText.trim() ? "No multimodal matches found" : "Local Semantic Search (v2)"}
           description={
             searchText.trim()
-              ? "Try rephrasing your search query or concepts."
-              : "Type keywords, phrases, or conceptual queries to search local indexed files."
+              ? "Try different words or switch the category filter."
+              : "100% local EmbeddingGemma 2 search across images, videos, audio, PDFs, screenshots (OCR) & Obsidian."
           }
         />
       ) : (
-        <List.Section title={`Results (${results.length})`}>
-          {results.map((item, index) => {
-            const fileName = path.basename(item.file_path);
-            const dirName = path.dirname(item.file_path);
-
-            return (
-              <List.Item
-                key={`${item.file_path}-${item.chunk_id || index}`}
-                title={fileName}
-                subtitle={dirName}
-                icon={getFileIcon(item.file_path)}
-                accessories={[
-                  {
-                    text: `${item.percentage}%`,
-                    tooltip: `Score: ${item.score.toFixed(3)}`,
-                  },
-                ]}
-                detail={
-                  <List.Item.Detail
-                    markdown={buildDetailMarkdown(item)}
-                    metadata={
-                      <List.Item.Detail.Metadata>
-                        <List.Item.Detail.Metadata.Label title="File Name" text={fileName} />
-                        <List.Item.Detail.Metadata.Label title="Path" text={item.file_path} />
-                        <List.Item.Detail.Metadata.Separator />
-                        <List.Item.Detail.Metadata.Label title="Score" text={`${item.percentage}%`} />
-                        <List.Item.Detail.Metadata.Label title="Raw Score" text={item.score.toFixed(4)} />
-                        {item.mtime > 0 && (
-                          <List.Item.Detail.Metadata.Label
-                            title="Modified"
-                            text={new Date(item.mtime * 1000).toLocaleString()}
-                          />
-                        )}
-                      </List.Item.Detail.Metadata>
-                    }
-                  />
-                }
-                actions={
-                  <ActionPanel>
-                    <ActionPanel.Section title="File Actions">
-                      <Action.Open title="Open File" target={item.file_path} />
-                      <Action.ShowInFinder title="Show in File Manager" path={item.file_path} />
-                    </ActionPanel.Section>
-                    <ActionPanel.Section title="Clipboard">
-                      <Action.CopyToClipboard
-                        title="Copy File Path"
-                        content={item.file_path}
-                        shortcut={{ modifiers: ["cmd"], key: "c" }}
-                      />
-                      <Action.CopyToClipboard
-                        title="Copy Snippet"
-                        content={item.snippet}
-                        shortcut={{ modifiers: ["cmd", "shift"], key: "c" }}
-                      />
-                    </ActionPanel.Section>
-                  </ActionPanel>
-                }
-              />
-            );
-          })}
-        </List.Section>
+        <>
+          {strongHits.length > 0 && (
+            <List.Section title={`Matches (${strongHits.length}) · ${tookMs} ms`}>
+              {strongHits.map(renderItem)}
+            </List.Section>
+          )}
+          {weakHits.length > 0 && (
+            <List.Section title={`Weaker (${weakHits.length})`}>
+              {weakHits.map(renderItem)}
+            </List.Section>
+          )}
+        </>
       )}
     </List>
   );

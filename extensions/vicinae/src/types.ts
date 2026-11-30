@@ -1,17 +1,38 @@
-/**
- * Search result item from KRunner Semantic Search engine / CLI.
- */
-export interface SearchResult {
-  /** Full absolute path to the matched document/file */
-  file_path: string;
-  /** Similarity score (0.0 to 1.0) */
+export type FileKind =
+  | "obsidian"
+  | "image"
+  | "video"
+  | "audio"
+  | "pdf"
+  | "document"
+  | "code";
+
+export interface SearchHit {
+  file_id: number;
+  segment_id: number;
+  path: string;
+  file_name: string;
+  kind: FileKind;
+  segment_kind: string;
+  modality: string;
   score: number;
-  /** Percentage integer match (e.g., 95 for 0.95 score) */
-  percentage: number;
-  /** Preview snippet or excerpt from the matching chunk */
-  snippet: string;
-  /** Chunk identifier in SQLite database */
-  chunk_id: number;
-  /** Modification timestamp of the file */
+  cosine?: number | null;
+  z_score?: number | null;
+  strong: boolean;
+  loc?: number | null;
+  loc_end?: number | null;
+  excerpt: string;
+  thumb_path?: string | null;
+  vault_name?: string | null;
+  open_uri?: string | null;
   mtime: number;
+  size: number;
+}
+
+export interface SearchResponse {
+  query: string;
+  results: SearchHit[];
+  strong_count: number;
+  weak_count: number;
+  took_ms: number;
 }
