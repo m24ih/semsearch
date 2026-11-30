@@ -23,6 +23,15 @@ pub struct CrawlStats {
     pub deleted: usize,
 }
 
+#[derive(Debug, Clone)]
+pub struct CrawlProgress {
+    pub scanned: usize,
+    pub indexed: usize,
+    pub skipped: usize,
+    pub errors: usize,
+    pub current_file: String,
+}
+
 pub struct Indexer {
     config: Config,
     storage: Arc<Storage>,
@@ -61,6 +70,18 @@ impl Indexer {
     }
 
     pub async fn index_roots(&self, roots: &[PathBuf], force: bool) -> Result<CrawlStats> {
+        self.index_roots_with_progress(roots, force, |_| {}).await
+    }
+
+    pub async fn index_roots_with_progress<F>(
+        &self,
+        roots: &[PathBuf],
+        force: bool,
+        mut on_progress: F,
+    ) -> Result<CrawlStats>
+    where
+        F: FnMut(&CrawlProgress),
+    {
         self.config.ensure_dirs()?;
         let mut total = CrawlStats::default();
 
@@ -102,16 +123,35 @@ impl Indexer {
                 active.insert(path.to_string_lossy().to_string());
                 total.scanned += 1;
 
+                let fname = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.to_string_lossy().to_string());
+
                 let meta = match entry.metadata() {
                     Ok(m) => m,
                     Err(_) => {
                         total.errors += 1;
+                        on_progress(&CrawlProgress {
+                            scanned: total.scanned,
+                            indexed: total.indexed,
+                            skipped: total.skipped,
+                            errors: total.errors,
+                            current_file: fname,
+                        });
                         continue;
                     }
                 };
                 let size = meta.len() as i64;
                 if size == 0 || (meta.len() > self.config.max_file_size_mb * 1024 * 1024) {
                     total.skipped += 1;
+                    on_progress(&CrawlProgress {
+                        scanned: total.scanned,
+                        indexed: total.indexed,
+                        skipped: total.skipped,
+                        errors: total.errors,
+                        current_file: fname,
+                    });
                     continue;
                 }
                 let mtime = meta
@@ -123,8 +163,23 @@ impl Indexer {
 
                 if !force && self.storage.is_unchanged(&path, mtime, size).unwrap_or(false) {
                     total.skipped += 1;
+                    on_progress(&CrawlProgress {
+                        scanned: total.scanned,
+                        indexed: total.indexed,
+                        skipped: total.skipped,
+                        errors: total.errors,
+                        current_file: fname,
+                    });
                     continue;
                 }
+
+                on_progress(&CrawlProgress {
+                    scanned: total.scanned,
+                    indexed: total.indexed,
+                    skipped: total.skipped,
+                    errors: total.errors,
+                    current_file: fname.clone(),
+                });
 
                 match self.index_one(&path, kind, mtime, size).await {
                     Ok(true) => total.indexed += 1,
@@ -137,6 +192,14 @@ impl Indexer {
                         total.errors += 1;
                     }
                 }
+
+                on_progress(&CrawlProgress {
+                    scanned: total.scanned,
+                    indexed: total.indexed,
+                    skipped: total.skipped,
+                    errors: total.errors,
+                    current_file: fname,
+                });
             }
 
             if let Ok(del) = self.storage.delete_missing_under(root, &active) {

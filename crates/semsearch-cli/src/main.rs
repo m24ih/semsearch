@@ -71,7 +71,18 @@ async fn main() -> Result<()> {
             let storage = Arc::new(Storage::open(&cfg.db_path)?);
             let sidecar = SidecarClient::new(cfg.clone());
             let indexer = Indexer::new(cfg, storage, sidecar);
-            let stats = indexer.index_roots(&roots, force).await?;
+            let stats = indexer
+                .index_roots_with_progress(&roots, force, |p| {
+                    use std::io::Write;
+                    let name: String = p.current_file.chars().take(40).collect();
+                    eprint!(
+                        "\r[{}] indexed: {} | skipped: {} | errors: {} — {:<40}",
+                        p.scanned, p.indexed, p.skipped, p.errors, name
+                    );
+                    let _ = std::io::stderr().flush();
+                })
+                .await?;
+            eprintln!();
             println!(
                 "Done: scanned={}, indexed={}, skipped={}, deleted={}, errors={}",
                 stats.scanned, stats.indexed, stats.skipped, stats.deleted, stats.errors

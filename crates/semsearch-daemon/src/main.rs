@@ -2,7 +2,7 @@ use anyhow::Result;
 use axum::{
     extract::{Query, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{Html, IntoResponse},
     routing::{get, post},
     Json, Router,
 };
@@ -74,6 +74,118 @@ struct StatusResp {
     port: u16,
     device: String,
 }
+
+async fn root_handler() -> Html<&'static str> {
+    Html(DASHBOARD_HTML)
+}
+
+const DASHBOARD_HTML: &str = r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>semsearch v2 — Local Multimodal Search</title>
+<style>
+  :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --border: #262b36; --text: #e6e8ee; --muted: #9aa2b1; --accent: #5b9cf6; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { margin: 0 0 16px; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .label { font-size: 12px; color: var(--muted); }
+  .val { font-size: 20px; font-weight: 600; margin-top: 4px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 14px; }
+  input, select, button { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  input { flex: 1; }
+  button { cursor: pointer; background: var(--accent); color: #0b0d12; font-weight: 600; border: none; }
+  button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .hit { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+  .hit-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .hit-title { font-weight: 600; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #232834; color: var(--muted); }
+  .path { font-size: 12px; color: var(--muted); margin: 4px 0 8px; word-break: break-all; }
+  .excerpt { font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>
+    <span>semsearch v2 · Local Multimodal Index</span>
+    <button class="secondary" onclick="startIndex()">Start Index</button>
+  </h1>
+  <div class="grid" id="stats"></div>
+  <div class="card" id="kinds" style="margin-bottom:16px;font-size:13px;color:var(--muted)">Loading stats...</div>
+  <div class="bar">
+    <input id="q" placeholder="Search photos, videos, audio, PDFs, screenshots (OCR), Obsidian..." oninput="debouncedSearch()" />
+    <select id="kind" onchange="doSearch()">
+      <option value="all">All</option>
+      <option value="obsidian">Obsidian</option>
+      <option value="image">Images</option>
+      <option value="video">Videos</option>
+      <option value="audio">Audio</option>
+      <option value="pdf">PDFs</option>
+      <option value="document">Documents</option>
+      <option value="code">Code</option>
+    </select>
+    <button onclick="doSearch()">Search</button>
+  </div>
+  <div id="results"></div>
+</div>
+<script>
+let timer = null;
+async function loadStatus() {
+  try {
+    const r = await fetch('/status');
+    const d = await r.json();
+    const s = d.stats;
+    document.getElementById('stats').innerHTML = [
+      ['Files', s.total_files],
+      ['Segments', s.total_segments],
+      ['Errors', s.error_files],
+      ['DB Size', (s.db_size_bytes / 1048576).toFixed(2) + ' MB'],
+      ['Device', d.device]
+    ].map(([k,v]) => `<div class="card"><div class="label">${k}</div><div class="val">${v}</div></div>`).join('');
+    const kinds = Object.entries(s.by_kind || {}).map(([k,v]) => `${k}: ${v}`).join(' · ') || 'No files indexed yet';
+    document.getElementById('kinds').textContent = kinds;
+  } catch (e) {}
+}
+function debouncedSearch() {
+  clearTimeout(timer);
+  timer = setTimeout(doSearch, 180);
+}
+async function doSearch() {
+  const q = document.getElementById('q').value.trim();
+  const kind = document.getElementById('kind').value;
+  const el = document.getElementById('results');
+  if (!q) { el.innerHTML = ''; return; }
+  const r = await fetch(`/search?q=${encodeURIComponent(q)}&kind=${encodeURIComponent(kind)}&limit=25`);
+  const d = await r.json();
+  if (!d.results.length) { el.innerHTML = '<div class="card">No matches.</div>'; return; }
+  el.innerHTML = d.results.map((h, i) => `
+    <div class="hit">
+      <div class="hit-head">
+        <div><span class="hit-title">${esc(h.file_name)}</span> <span class="badge">${h.kind} · ${h.segment_kind}</span></div>
+        <div><span class="badge">${Math.round(Math.min(1, Math.max(0, h.score))*100)}%</span> <button class="secondary" onclick='openHit(${i})'>Open</button></div>
+      </div>
+      <div class="path">${esc(h.path)}</div>
+      <div class="excerpt">${esc(h.excerpt || '')}</div>
+    </div>`).join('');
+  window._hits = d.results;
+}
+async function openHit(i) {
+  const h = window._hits[i];
+  await fetch('/open', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(h) });
+}
+async function startIndex() {
+  await fetch('/index', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
+  alert('Background indexing started.');
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+loadStatus();
+setInterval(loadStatus, 3000);
+</script>
+</body>
+</html>"#;
 
 async fn health_handler() -> Json<HealthResp> {
     Json(HealthResp {
@@ -386,6 +498,7 @@ async fn main() -> Result<()> {
     };
 
     let app = Router::new()
+        .route("/", get(root_handler))
         .route("/health", get(health_handler))
         .route("/status", get(status_handler))
         .route("/search", get(search_handler))
