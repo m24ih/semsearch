@@ -1,6 +1,6 @@
 {
   "name": "krunner-semantic-search",
-  "title": "Semantic File Search",
+  "title": "SemSearch",
   "description": "Fast, local, AI-powered semantic file and document search powered by EmbeddingGemma 2",
   "icon": "command-icon.png",
   "author": "melih",
@@ -12,8 +12,8 @@
   "commands": [
     {
       "name": "index",
-      "title": "Semantic File Search",
-      "subtitle": "Search documents by meaning",
+      "title": "Semantic Search",
+      "subtitle": "Search files, images, videos & Obsidian",
       "description": "Search local documents and files using semantic vector embeddings",
       "mode": "view"
     }

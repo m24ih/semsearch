@@ -259,6 +259,7 @@ struct KRunnerService {
 
 #[interface(name = "org.kde.krunner1")]
 impl KRunnerService {
+    #[zbus(name = "Actions")]
     async fn actions(&self) -> Vec<(String, String, String)> {
         vec![
             ("open".into(), "Open File".into(), "document-open".into()),
@@ -266,6 +267,7 @@ impl KRunnerService {
         ]
     }
 
+    #[zbus(name = "Config")]
     async fn config(&self) -> HashMap<String, OwnedValue> {
         let mut map = HashMap::new();
         let _ = map.insert("MinLetterCount".into(), OwnedValue::from(2i32));
@@ -276,17 +278,23 @@ impl KRunnerService {
         map
     }
 
+    #[zbus(name = "Teardown")]
     async fn teardown(&self) {}
 
+    #[zbus(name = "SetActivationToken")]
+    async fn set_activation_token(&self, _token: &str) {}
+
+    #[zbus(name = "Match")]
     async fn match_query(
         &self,
         query: &str,
     ) -> Vec<(String, String, String, i32, f64, HashMap<String, OwnedValue>)> {
         let trimmed = query.trim();
-        let clean = if let Some(rest) = trimmed.strip_prefix("sem:") {
-            rest.trim()
-        } else if let Some(rest) = trimmed.strip_prefix("sem ") {
-            rest.trim()
+        let lower = trimmed.to_lowercase();
+        let clean = if lower.starts_with("sem:") {
+            trimmed[4..].trim()
+        } else if lower.starts_with("sem ") {
+            trimmed[4..].trim()
         } else {
             return Vec::new();
         };
@@ -327,6 +335,7 @@ impl KRunnerService {
             .collect()
     }
 
+    #[zbus(name = "Run")]
     async fn run(&self, match_id: &str, action_id: &str) {
         let parts: Vec<&str> = match_id.splitn(3, '|').collect();
         let path = parts.first().copied().unwrap_or(match_id);
