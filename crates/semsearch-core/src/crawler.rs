@@ -6,7 +6,7 @@ use crate::sidecar::SidecarClient;
 use crate::store::{FileKind, SegmentInput, Storage};
 use anyhow::Result;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -23,13 +23,37 @@ pub struct CrawlStats {
     pub deleted: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CrawlProgress {
+    pub active: bool,
     pub scanned: usize,
+    pub total: usize,
+    pub remaining: usize,
+    pub percent: f64,
     pub indexed: usize,
     pub skipped: usize,
     pub errors: usize,
     pub current_file: String,
+}
+
+fn make_progress(active: bool, total_count: usize, stats: &CrawlStats, current_file: String) -> CrawlProgress {
+    let remaining = total_count.saturating_sub(stats.scanned);
+    let percent = if total_count == 0 {
+        100.0
+    } else {
+        ((stats.scanned as f64 / total_count as f64) * 100.0).min(100.0)
+    };
+    CrawlProgress {
+        active,
+        scanned: stats.scanned,
+        total: total_count,
+        remaining,
+        percent,
+        indexed: stats.indexed,
+        skipped: stats.skipped,
+        errors: stats.errors,
+        current_file,
+    }
 }
 
 pub struct Indexer {
@@ -85,11 +109,16 @@ impl Indexer {
         self.config.ensure_dirs()?;
         let mut total = CrawlStats::default();
 
+        // Pre-count candidates across all roots so exact % and remaining count are known up front
+        let mut per_root_candidates: Vec<(PathBuf, Vec<(PathBuf, FileKind)>, HashSet<String>)> = Vec::new();
+        let mut grand_total: usize = 0;
+
         for root in roots {
             if !root.is_dir() {
                 continue;
             }
             let mut active = HashSet::new();
+            let mut files = Vec::new();
             let walker = WalkDir::new(root)
                 .follow_links(false)
                 .into_iter()
@@ -119,39 +148,35 @@ impl Indexer {
                 let Some(kind) = classify_extension(&path) else {
                     continue;
                 };
-
                 active.insert(path.to_string_lossy().to_string());
-                total.scanned += 1;
+                files.push((path, kind));
+            }
+            grand_total += files.len();
+            per_root_candidates.push((root.clone(), files, active));
+        }
 
+        on_progress(&make_progress(true, grand_total, &total, String::new()));
+
+        for (root, files, active) in per_root_candidates {
+            for (path, kind) in files {
+                total.scanned += 1;
                 let fname = path
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| path.to_string_lossy().to_string());
 
-                let meta = match entry.metadata() {
+                let meta = match std::fs::metadata(&path) {
                     Ok(m) => m,
                     Err(_) => {
                         total.errors += 1;
-                        on_progress(&CrawlProgress {
-                            scanned: total.scanned,
-                            indexed: total.indexed,
-                            skipped: total.skipped,
-                            errors: total.errors,
-                            current_file: fname,
-                        });
+                        on_progress(&make_progress(true, grand_total, &total, fname));
                         continue;
                     }
                 };
                 let size = meta.len() as i64;
                 if size == 0 || (meta.len() > self.config.max_file_size_mb * 1024 * 1024) {
                     total.skipped += 1;
-                    on_progress(&CrawlProgress {
-                        scanned: total.scanned,
-                        indexed: total.indexed,
-                        skipped: total.skipped,
-                        errors: total.errors,
-                        current_file: fname,
-                    });
+                    on_progress(&make_progress(true, grand_total, &total, fname));
                     continue;
                 }
                 let mtime = meta
@@ -163,23 +188,11 @@ impl Indexer {
 
                 if !force && self.storage.is_unchanged(&path, mtime, size).unwrap_or(false) {
                     total.skipped += 1;
-                    on_progress(&CrawlProgress {
-                        scanned: total.scanned,
-                        indexed: total.indexed,
-                        skipped: total.skipped,
-                        errors: total.errors,
-                        current_file: fname,
-                    });
+                    on_progress(&make_progress(true, grand_total, &total, fname));
                     continue;
                 }
 
-                on_progress(&CrawlProgress {
-                    scanned: total.scanned,
-                    indexed: total.indexed,
-                    skipped: total.skipped,
-                    errors: total.errors,
-                    current_file: fname.clone(),
-                });
+                on_progress(&make_progress(true, grand_total, &total, fname.clone()));
 
                 match self.index_one(&path, kind, mtime, size).await {
                     Ok(true) => total.indexed += 1,
@@ -193,19 +206,15 @@ impl Indexer {
                     }
                 }
 
-                on_progress(&CrawlProgress {
-                    scanned: total.scanned,
-                    indexed: total.indexed,
-                    skipped: total.skipped,
-                    errors: total.errors,
-                    current_file: fname,
-                });
+                on_progress(&make_progress(true, grand_total, &total, fname));
             }
 
-            if let Ok(del) = self.storage.delete_missing_under(root, &active) {
+            if let Ok(del) = self.storage.delete_missing_under(&root, &active) {
                 total.deleted += del;
             }
         }
+
+        on_progress(&make_progress(false, grand_total, &total, String::new()));
 
         // Shutdown multimodal worker after indexing pass to free VRAM/RAM
         self.sidecar.shutdown().await;

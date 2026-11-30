@@ -74,10 +74,10 @@ async fn main() -> Result<()> {
             let stats = indexer
                 .index_roots_with_progress(&roots, force, |p| {
                     use std::io::Write;
-                    let name: String = p.current_file.chars().take(40).collect();
+                    let name: String = p.current_file.chars().take(35).collect();
                     eprint!(
-                        "\r[{}] indexed: {} | skipped: {} | errors: {} — {:<40}",
-                        p.scanned, p.indexed, p.skipped, p.errors, name
+                        "\r[{:5.1}% | {}/{} | rem: {}] idx: {} | skip: {} | err: {} — {:<35}",
+                        p.percent, p.scanned, p.total, p.remaining, p.indexed, p.skipped, p.errors, name
                     );
                     let _ = std::io::stderr().flush();
                 })

@@ -9,7 +9,7 @@ use axum::{
 use clap::Parser;
 use semsearch_core::{
     store::{build_open_uri, StoreStats},
-    Config, FileKind, Indexer, SearchResponse, SidecarClient, Storage,
+    Config, CrawlProgress, FileKind, Indexer, SearchResponse, SidecarClient, Storage,
 };
 use semsearch_core::store::Searcher;
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,7 @@ struct AppState {
     searcher: Arc<Searcher>,
     sidecar: SidecarClient,
     index_lock: Arc<Mutex<()>>,
+    indexing_progress: Arc<std::sync::RwLock<Option<CrawlProgress>>>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +74,7 @@ struct StatusResp {
     stats: StoreStats,
     port: u16,
     device: String,
+    indexing: Option<CrawlProgress>,
 }
 
 async fn root_handler() -> Html<&'static str> {
@@ -114,10 +116,12 @@ async fn status_handler(State(state): State<AppState>) -> Result<Json<StatusResp
         .stats()
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     let cfg = state.config.read().await;
+    let indexing = state.indexing_progress.read().ok().and_then(|g| g.clone());
     Ok(Json(StatusResp {
         stats,
         port: cfg.port,
         device: cfg.device.clone(),
+        indexing,
     }))
 }
 
@@ -169,7 +173,15 @@ async fn index_handler(
     tokio::spawn(async move {
         let _guard = state.index_lock.lock().await;
         let indexer = Indexer::new(cfg, state.storage.clone(), state.sidecar.clone());
-        match indexer.index_roots(&roots, force).await {
+        let progress_ref = state.indexing_progress.clone();
+        match indexer
+            .index_roots_with_progress(&roots, force, |p| {
+                if let Ok(mut g) = progress_ref.write() {
+                    *g = Some(p.clone());
+                }
+            })
+            .await
+        {
             Ok(stats) => {
                 state.searcher.invalidate();
                 tracing::info!("Background index finished: {:?}", stats);
@@ -380,6 +392,7 @@ async fn main() -> Result<()> {
         searcher: searcher.clone(),
         sidecar: sidecar.clone(),
         index_lock: Arc::new(Mutex::new(())),
+        indexing_progress: Arc::new(std::sync::RwLock::new(None)),
     };
 
     // Idle unload background task
